@@ -1,4 +1,7 @@
-from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from postgrest.exceptions import APIError
+from fastapi import Depends, FastAPI
+from app.auth import current_user
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
@@ -29,9 +32,24 @@ app.add_middleware(
 
 
 app.include_router(test_router)
-app.include_router(upload_router)
-app.include_router(chat_router)
-app.include_router(project_router)
-app.include_router(chat_session_router)
-app.include_router(message_router)
-app.include_router(stream_chat_router)
+
+
+@app.get("/me")
+def profile(user=Depends(current_user)):
+    return {"id": user.id, "email": user.email}
+
+
+for router in (
+    upload_router, chat_router, project_router, chat_session_router,
+    message_router, stream_chat_router,
+):
+    app.include_router(router, dependencies=[Depends(current_user)])
+
+
+@app.exception_handler(APIError)
+async def database_error(request, exc: APIError):
+    if exc.code in {"PGRST205", "PGRST204", "PGRST202", "PGRST200", "42P01"}:
+        detail = "Supabase workspace setup is incomplete. Apply the ProjectMind migrations, then retry."
+    else:
+        detail = "Database request failed. Check Supabase access and retry."
+    return JSONResponse(status_code=503, content={"detail": detail})

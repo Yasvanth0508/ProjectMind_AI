@@ -30,7 +30,11 @@ class Settings:
     supabase_key: str = os.getenv("SUPABASE_KEY", "")
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
 
+    rag_min_similarity: float = float(os.getenv("RAG_MIN_SIMILARITY", "0.45"))
+
     def validate(self) -> None:
+        if not 0 <= self.rag_min_similarity <= 1:
+            raise RuntimeError("RAG_MIN_SIMILARITY must be between zero and one.")
         if not self.supabase_url or not self.supabase_key:
             raise RuntimeError("SUPABASE_URL and SUPABASE_KEY must be set in .env or environment variables.")
         if not self.gemini_api_key:
