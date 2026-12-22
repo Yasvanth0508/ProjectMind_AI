@@ -1,762 +1,372 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Sparkles, 
-  MessageSquare, 
-  UploadCloud, 
-  FileText, 
-  CornerDownRight, 
-  Compass, 
-  Database, 
-  Code,
-  Smartphone,
-  CheckCircle,
-  FolderOpen,
-  ArrowRight,
-  Info,
-  PlusCircle,
-  Image,
-  PenTool,
-  Globe
-} from 'lucide-react';
-
-import { Project, Chat, Message, UserProfile, DocFile } from './types';
-import { INITIAL_PROJECTS, INITIAL_USER } from './data/mockData';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { out, LoadingScreen } from './components/Mascot';
+import { LibraryContext, DashboardHome, HeroBackground, ModeRail, ThinkingIndicator, WritingBadge, CitationChip, SuccessSheet, useAppearance } from './components/WorkspaceVisuals';
+import type { LibraryItem } from './api/uploadApi';
+import React, { useEffect, useRef, useState } from 'react';
+import { Folder, MessageSquare, PlusCircle, Trash2, X } from 'lucide-react';
+import { Project, Chat, Message } from './types';
+import { errorMessage, jsonRequest } from './api/client';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { ChatMessage } from './components/ChatMessage';
 import { ChatInput } from './components/ChatInput';
 import { CreateProjectModal } from './components/CreateProjectModal';
-import { SettingsModal } from './components/SettingsModal';
-
-import { fetchProjects, createProject } from './api/projectApi';
+import { fetchProjects, createProject, editProject, removeItem } from './api/projectApi';
 import { fetchChats, createChat, fetchMessages, updateChatTitle } from './api/chatApi';
-import { uploadProjectFile } from './api/uploadApi';
+import { uploadProjectFile, originalPDF } from './api/uploadApi';
 import { submitStreamChat } from './services/streamService';
 
-export default function App() {
-  // 1. Core States with local storage integration
-  const [projects, setProjects] = useState<Project[]>(() => {
-    const saved = localStorage.getItem('valkyrie_projects');
-    return saved ? JSON.parse(saved) : INITIAL_PROJECTS;
-  });
 
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(() => {
-    const saved = localStorage.getItem('valkyrie_active_project_id');
-    return saved ? saved : (INITIAL_PROJECTS.length > 0 ? INITIAL_PROJECTS[0].id : null);
-  });
+import type { User } from '@supabase/supabase-js';
 
-  const [activeChatId, setActiveChatId] = useState<string | null>(() => {
-    const saved = localStorage.getItem('valkyrie_active_chat_id');
-    if (saved) return saved;
-    if (INITIAL_PROJECTS.length > 0 && INITIAL_PROJECTS[0].chats.length > 0) {
-      return INITIAL_PROJECTS[0].chats[0].id;
-    }
-    return null;
-  });
-
-  const [user, setUser] = useState<UserProfile>(() => {
-    const saved = localStorage.getItem('valkyrie_user');
-    return saved ? JSON.parse(saved) : INITIAL_USER;
-  });
-
-  // 2. UI View and Loading States
+export default function App({ user, onLogout }: { user: User; onLogout: () => void }) {
+  const [editing, setEditing] = useState<{ project: Project; chat?: Chat } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editError, setEditError] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const preference = `projectmind.selection.${user.id}`;
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isSidebarMobileOpen, setIsSidebarMobileOpen] = useState(false);
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isTyping, setIsTyping] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const retry = useRef<{ chatId: string; question: string; turnId: string } | null>(null);
+  const [citation, setCitation] = useState('');
+  const viewer = useRef<HTMLDialogElement>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => {
+    if (citation) viewer.current?.showModal();
+    return () => {
+      if (citation) URL.revokeObjectURL(citation.split('#')[0]);
+    };
+  }, [citation]);
 
+  const [streamChat, setStreamChat] = useState<string | null>(null);
+  const isTyping = !!streamChat;
+  const follow = useRef(true);
+  const [showLatest, setShowLatest] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!isSidebarMobileOpen) return;
+    drawer.current?.showModal();
+    const desktop = window.matchMedia('(min-width: 1280px)');
+    const closeDrawer = () => setIsSidebarMobileOpen(false);
+    desktop.addEventListener('change', closeDrawer);
+    return () => desktop.removeEventListener('change', closeDrawer);
+  }, [isSidebarMobileOpen]);
+  const [busy, setBusy] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const topBarFileInputRef = useRef<HTMLInputElement>(null);
-
-  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
-    setToast({ message, type });
-    setTimeout(() => {
-      setToast(null);
-    }, 4500);
-  };
-
-  // 3. Sync states to localStorage on change
-  useEffect(() => {
-    localStorage.setItem('valkyrie_projects', JSON.stringify(projects));
-  }, [projects]);
+  const activeProject = projects.find(p => p.id === activeProjectId);
+  const activeChat = activeProject?.chats.find(c => c.id === activeChatId);
 
   useEffect(() => {
-    if (activeProjectId) {
-      localStorage.setItem('valkyrie_active_project_id', activeProjectId);
+    let current = true;
+    async function load() {
+      try {
+        const identity = await jsonRequest('/me');
+        if (!current) return;
+        if (identity.id !== user.id) throw new Error('Session mismatch. Sign in again.');
+        const rows = await fetchProjects();
+        if (!current) return;
+        const list = await Promise.all(rows.map(async p => ({ ...p, chats: p.includesChats ? p.chats : await fetchChats(p.id) })));
+        const [projectId, chatId] = (sessionStorage.getItem(preference) || '').split(':');
+        const selected = list.find(p => p.id === projectId) ?? list[0];
+        const first = selected?.chats.find(c => c.id === chatId) ?? selected?.chats[0];
+        if (first) first.messages = await fetchMessages(first.id);
+        if (!current) return;
+        setProjects(list);
+        setActiveProjectId(selected?.id ?? null);
+        setActiveChatId(first?.id ?? null);
+        setReady(true);
+      } catch (error) {
+        if (current) setLoadError(errorMessage(error));
+      }
     }
-  }, [activeProjectId]);
+    load();
+    return () => { current = false; };
+  }, [attempt, user.id, preference]);
 
   useEffect(() => {
-    if (activeChatId) {
-      localStorage.setItem('valkyrie_active_chat_id', activeChatId);
-    }
+    if (ready) sessionStorage.setItem(preference, `${activeProjectId ?? ''}:${activeChatId ?? ''}`);
+  }, [ready, preference, activeProjectId, activeChatId]);
+
+  useEffect(() => {
+    if (editing) dialog.current?.showModal();
+  }, [editing]);
+
+  useEffect(() => {
+    follow.current = true;
+    setShowLatest(false);
   }, [activeChatId]);
 
   useEffect(() => {
-    localStorage.setItem('valkyrie_user', JSON.stringify(user));
-  }, [user]);
+    if (follow.current) messagesEndRef.current?.scrollIntoView({ block: 'end' });
+  }, [activeChat?.messages]);
 
-  const mergeCachedProjects = (fetched: Project[], cached: Project[]): Project[] => {
-    return fetched.map(fp => {
-      const cachedProject = cached.find(cp => cp.id === fp.id);
-      const mergedChats = (Array.isArray(fp.chats) && fp.chats.length > 0)
-        ? fp.chats.map(chat => {
-            const cachedChat = cachedProject?.chats?.find(cc => cc.id === chat.id);
-            return {
-              ...chat,
-              messages: Array.isArray(chat.messages) && chat.messages.length > 0
-                ? chat.messages
-                : cachedChat?.messages || []
-            };
-          })
-        : cachedProject?.chats || [];
-
-      return {
-        ...fp,
-        documents: Array.isArray(fp.documents) && fp.documents.length > 0 ? fp.documents : (cachedProject?.documents || []),
-        chats: mergedChats
-      };
-    });
-  };
-
-  // Load projects from backend on startup
   useEffect(() => {
-    async function loadInitial() {
-      setIsLoading(true);
-      const cachedProjects = localStorage.getItem('valkyrie_projects');
-      const parsedCachedProjects: Project[] = cachedProjects ? JSON.parse(cachedProjects) : [];
+    if (toast?.type !== 'success') return;
+    const timer = setTimeout(() => setToast(null), 4500);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
+  function updateProject(id: string, edit: (project: Project) => Project) {
+    setProjects(previous => previous.map(p => p.id === id ? edit(p) : p));
+  }
+
+  function updateChat(projectId: string, chatId: string, edit: (chat: Chat) => Chat) {
+    updateProject(projectId, p => ({ ...p, chats: p.chats.map(c => c.id === chatId ? edit(c) : c) }));
+  }
+
+  async function handleSelectChat(projectId: string, chatId?: string) {
+    if (busy) return;
+    setIsSidebarMobileOpen(false);
+    setBusy('Opening workspace…');
+    setToast(null);
+    try {
+      if (chatId && chatId !== streamChat) {
+        const messages = await fetchMessages(chatId);
+        updateChat(projectId, chatId, chat => ({ ...chat, messages }));
+      }
+      setActiveProjectId(projectId);
+      setActiveChatId(chatId ?? null);
+    } catch (error) {
+      setToast({ type: 'error', message: errorMessage(error) });
+    } finally {
+      setBusy('');
+    }
+  }
+
+  function handleOpenCreateProject() {
+    if (!busy) setIsCreateProjectOpen(true);
+  }
+
+  function manage(project: Project, chat?: Chat) {
+    if (busy || isTyping) {
+      setToast({ type: 'error', message: 'Finish the current operation before editing.' });
+      return;
+    }
+    setIsSidebarMobileOpen(false);
+    setEditError('');
+    setConfirmDelete(false);
+    setEditing({ project, chat });
+  }
+
+  async function saveChanges(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing || busy) return;
+    const { project, chat } = editing;
+    const data = new FormData(event.currentTarget);
+    const name = String(data.get('name') ?? '').trim();
+    if (!confirmDelete && !name) return setEditError('Enter a name.');
+    setEditError('');
+    setBusy(confirmDelete ? 'Deleting…' : 'Saving…');
+    try {
+      if (confirmDelete) {
+        await removeItem(chat ? 'chats' : 'projects', chat?.id ?? project.id);
+        // Re-read remaining projects and choose a valid conversation after cascading deletes.
+        setReady(false);
+        setLoadError('');
+        setAttempt(n => n + 1);
+      } else if (chat) {
+        const saved = await updateChatTitle(chat.id, name);
+        updateChat(project.id, chat.id, c => ({ ...c, title: saved.title }));
+      } else {
+        const saved = await editProject(project.id, name, String(data.get('description') ?? '').trim());
+        updateProject(project.id, p => ({ ...p, name: saved.name, description: saved.description }));
+      }
+      setEditing(null);
+    } catch (error) {
+      setEditError(errorMessage(error));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function handleCreateProject(name: string, description: string, files: File[]) {
+    setToast(null);
+    const project = await createProject(name, description);
+    const failures: string[] = [];
+    for (const file of files) {
       try {
-        const fetched = await fetchProjects();
-        let mergedProjects = fetched.length > 0 ? mergeCachedProjects(fetched, parsedCachedProjects) : parsedCachedProjects;
-        if (mergedProjects.length === 0) {
-          throw new Error('No projects retrieved from backend or cache.');
-        }
-
-        setProjects(mergedProjects);
-
-        let nextProjId = mergedProjects[0].id;
-        const savedProjId = localStorage.getItem('valkyrie_active_project_id');
-        if (savedProjId && mergedProjects.some(p => p.id === savedProjId)) {
-          nextProjId = savedProjId;
-        }
-        setActiveProjectId(nextProjId);
-
-        const activeProject = mergedProjects.find(p => p.id === nextProjId);
-        const chatList = (activeProject?.chats && activeProject.chats.length > 0)
-          ? activeProject.chats
-          : await fetchChats(nextProjId);
-
-        let nextChatId = chatList.length > 0 ? chatList[0].id : null;
-        const savedChatId = localStorage.getItem('valkyrie_active_chat_id');
-        if (savedChatId && chatList.some(c => c.id === savedChatId)) {
-          nextChatId = savedChatId;
-        }
-        setActiveChatId(nextChatId);
-
-        setProjects(prev => prev.map(p => {
-          if (p.id === nextProjId) {
-            return {
-              ...p,
-              chats: chatList
-            };
-          }
-          return p;
-        }));
-
-        if (nextChatId) {
-          const existingChat = chatList.find(c => c.id === nextChatId);
-          const msgs = (existingChat?.messages && existingChat.messages.length > 0)
-            ? existingChat.messages
-            : await fetchMessages(nextChatId);
-
-          setProjects(prev => prev.map(p => {
-            if (p.id === nextProjId) {
-              return {
-                ...p,
-                chats: p.chats.map(c => c.id === nextChatId ? { ...c, messages: msgs } : c)
-              };
-            }
-            return p;
-          }));
-        }
-      } catch (err) {
-        console.warn("Could not retrieve initial project stack, running local persistent storage:", err);
-        if (parsedCachedProjects.length > 0) {
-          setProjects(parsedCachedProjects);
-        }
-        showToast("Running on cached storage. Backend is currently offline.", "info");
-      } finally {
-        setIsLoading(false);
+        project.documents.push(await uploadProjectFile(project.id, file));
+      } catch (error) {
+        failures.push(`${file.name}: ${errorMessage(error)}`);
       }
     }
-    loadInitial();
-  }, []);
-
-  // Adjust active chat if active project changes to prevent mismatch
-  const handleSelectChat = async (projectId: string, chatId: string) => {
-    setActiveProjectId(projectId);
-    setActiveChatId(chatId);
-    setIsSidebarMobileOpen(false); // Close drawer on mobile click
-
-    const cachedProjects = localStorage.getItem('valkyrie_projects');
-    const parsedCachedProjects: Project[] = cachedProjects ? JSON.parse(cachedProjects) : [];
-    const cachedProject = parsedCachedProjects.find(p => p.id === projectId);
-    const cachedChat = cachedProject?.chats?.find(c => c.id === chatId);
-
     try {
-      // Lazy fetch chats from backend to verify state
-      const chatList = await fetchChats(projectId);
-      setProjects(prev => prev.map(p => p.id === projectId ? { ...p, chats: chatList } : p));
-
-      if (chatId) {
-        const msgs = cachedChat?.messages?.length > 0 ? cachedChat.messages : await fetchMessages(chatId);
-        setProjects(prev => prev.map(p => p.id === projectId ? {
-          ...p,
-          chats: p.chats.map(c => c.id === chatId ? { ...c, messages: msgs } : c)
-        } : p));
-      }
-    } catch (err) {
-      console.warn("Caching thread message fetch during select action:", err);
-      if (cachedProject) {
-        setProjects(prev => prev.map(p => p.id === projectId ? cachedProject : p));
-      }
+      project.chats.push(await createChat(project.id, 'Welcome Workspace Chat'));
+    } catch (error) {
+      failures.push(`Use New Chat to retry. ${errorMessage(error)}`);
     }
-  };
+    setProjects(previous => [project, ...previous]);
+    setActiveProjectId(project.id);
+    setActiveChatId(project.chats[0]?.id ?? null);
+    setToast(failures.length
+      ? { type: 'error', message: `Project created. ${failures.join(' ')}` }
+      : { type: 'success', message: files.length ? 'Project created. Check Documents for indexing progress.' : 'Project created.' });
+  }
 
-  const activeProject = projects.find(p => p.id === activeProjectId) || null;
-  const activeChat = activeProject?.chats.find(c => c.id === activeChatId) || null;
-
-  // 4. Scroll alignment callback
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [activeChat?.messages?.length, isTyping]);
-
-  // 5. Action: Open Project Creator Doc Drag Dialog
-  const handleOpenCreateProject = () => {
-    setIsCreateProjectOpen(true);
-  };
-
-  const handleCreateProject = async (name: string, description: string, rawFiles: File[]) => {
-    setIsLoading(true);
+  async function handleAddNewChat(projectId = activeProjectId) {
+    const project = projects.find(p => p.id === projectId);
+    if (!project || busy) return;
+    setBusy('Creating chat…');
+    setToast(null);
     try {
-      showToast(`Provisioning workspace project: "${name}"...`, "info");
-      const newProj = await createProject(name, description);
-      
-      const uploadedDocs: DocFile[] = [];
-      if (rawFiles && rawFiles.length > 0) {
-        showToast(`Processing raw assets upload (${rawFiles.length} file)...`, "info");
-        for (const f of rawFiles) {
-          try {
-            const uploadedDoc = await uploadProjectFile(newProj.id, f);
-            uploadedDocs.push(uploadedDoc);
-          } catch (uploadError) {
-            console.error(`File upload error on ${f.name}:`, uploadError);
-            showToast(`Fail to import referenced doc: "${f.name}"`, "error");
-          }
-        }
-      }
-
-      // Automatically register primary Workspace Chat block
-      const initChat = await createChat(newProj.id, 'Welcome Workspace Chat');
-
-      const completedProject: Project = {
-        ...newProj,
-        documents: uploadedDocs,
-        chats: [initChat]
-      };
-
-      setProjects(prev => [...prev, completedProject]);
-      setActiveProjectId(completedProject.id);
-      setActiveChatId(initChat.id);
-      showToast(`Project "${name}" and attachments indexed!`, "success");
-    } catch (err) {
-      console.error("Project setup failed. Initializing offline backup:", err);
-      showToast("Backend error. Initiating offline mode project layout.", "error");
-
-      // Local backup model logic:
-      const fallbackId = crypto.randomUUID();
-      const fallbackDocs: DocFile[] = rawFiles.map((f, idx) => ({
-        id: crypto.randomUUID(),
-        name: f.name,
-        size: f.size > 1024 * 1024 ? `${(f.size / (1024 * 1024)).toFixed(1)} MB` : `${(f.size / 1024).toFixed(0)} KB`,
-        type: f.type || 'application/pdf',
-        uploadedAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-      }));
-      const fallbackChat: Chat = {
-        id: `chat_${Date.now()}_fallback`,
-        title: 'Welcome Workspace Chat',
-        createdAt: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
-        messages: [
-          {
-            id: `msg_fallback_${Date.now()}`,
-            role: 'assistant',
-            content: `Welcome to **${name}**! *(Offline Cache Mode active, backend connection offline)* \n\n${description ? `> *${description}*` : ''}\n\nI have successfully cached your PDF assets locally in the browser memory. You can continue typing prompt queries!`,
-            timestamp: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-          }
-        ]
-      };
-      
-      const fallbackProj: Project = {
-        id: fallbackId,
-        name,
-        description,
-        createdAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-        documents: fallbackDocs,
-        chats: [fallbackChat]
-      };
-
-      setProjects(prev => [...prev, fallbackProj]);
-      setActiveProjectId(fallbackId);
-      setActiveChatId(fallbackChat.id);
+      const chat = await createChat(project.id, `Chat History ${project.chats.length + 1}`);
+      updateProject(project.id, p => ({ ...p, chats: [chat, ...p.chats] }));
+      setActiveChatId(chat.id);
+      setActiveProjectId(project.id);
+    } catch (error) {
+      setToast({ type: 'error', message: errorMessage(error) });
     } finally {
-      setIsLoading(false);
+      setBusy('');
     }
-  };
+  }
 
-  // 6. Action: Add New Chat within Active Project
-  const handleAddNewChat = async (projectId: string = activeProjectId || '') => {
-    if (!projectId) {
-      setIsCreateProjectOpen(true);
-      return;
-    }
+  function handleUploadPDFFromUI() {
+    if (!busy) topBarFileInputRef.current?.click();
+  }
 
-    const parentProj = projects.find(p => p.id === projectId);
-    if (!parentProj) return;
-
-    setIsLoading(true);
+  async function handleTopBarFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !activeProjectId || busy) return;
+    setToast(null);
+    setBusy(`Uploading ${file.name}…`);
     try {
-      const idx = parentProj.chats.length + 1;
-      const nextTitle = `Chat History ${idx}`;
-      const newChat = await createChat(projectId, nextTitle);
-
-      setProjects(prev => prev.map(p => {
-        if (p.id === projectId) {
-          return {
-            ...p,
-            chats: [newChat, ...p.chats]
-          };
-        }
-        return p;
-      }));
-
-      setActiveProjectId(projectId);
-      setActiveChatId(newChat.id);
-      showToast(`Added new Chat context: "${nextTitle}"`, "success");
-    } catch (err) {
-      console.warn("Creating local cached chat thread:", err);
-      showToast("Live server down. Initialized local chat thread.", "info");
-
-      const fallbackId = crypto.randomUUID();
-      const fallbackTitle = `Chat History ${parentProj.chats.length + 1}`;
-      const fallbackChat: Chat = {
-        id: fallbackId,
-        title: fallbackTitle,
-        createdAt: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
-        messages: []
-      };
-
-      setProjects(prev => prev.map(p => {
-        if (p.id === projectId) {
-          return {
-            ...p,
-            chats: [fallbackChat, ...p.chats]
-          };
-        }
-        return p;
-      }));
-
-      setActiveProjectId(projectId);
-      setActiveChatId(fallbackId);
+      const document = await uploadProjectFile(activeProjectId, file);
+      updateProject(activeProjectId, p => ({ ...p, documents: [document, ...p.documents] }));
+      setToast({ type: 'success', message: `Uploaded ${file.name}. Check Documents for indexing progress.` });
+    } catch (error) {
+      setToast({ type: 'error', message: errorMessage(error) });
     } finally {
-      setIsLoading(false);
+      setBusy('');
     }
-  };
+  }
 
-  // 7. Action: PDF upload via top bar triggers native file selector
-  const handleUploadPDFFromUI = () => {
-    if (!activeProject) {
-      showToast("Select a project first before attaching docs.", "info");
-      return;
-    }
-    topBarFileInputRef.current?.click();
-  };
-
-  const handleTopBarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!activeProject) return;
-    const f = e.target.files?.[0];
-    if (!f) return;
-
-    setIsUploading(true);
-    showToast(`Uploading index file: ${f.name}...`, "info");
+  async function handleSendMessage(question: string, retryId?: string) {
+    if (!activeProjectId || !activeChat || busy || isTyping) return false;
+    const chatId = activeChat.id;
+    const timestamp = new Date().toISOString();
+    const prompt: Message = { id: crypto.randomUUID(), role: 'user', content: question, timestamp };
+    const reply: Message = { id: crypto.randomUUID(), role: 'assistant', content: '', timestamp };
+    const last = retry.current;
+    const turnId = retryId ?? (last?.chatId === chatId && last.question === question ? last.turnId : crypto.randomUUID());
+    const controller = new AbortController();
+    abort.current = controller;
+    const pending = [...activeChat.messages.filter(m => m.turnId !== turnId), { ...prompt, turnId }];
+    follow.current = true;
+    setStreamChat(chatId);
+    setToast(null);
+    updateChat(activeProjectId, chatId, c => ({ ...c, messages: pending }));
     try {
-      const doc = await uploadProjectFile(activeProject.id, f);
-      
-      setProjects(prev => prev.map(p => {
-        if (p.id === activeProject.id) {
-          return {
-            ...p,
-            documents: [doc, ...p.documents]
-          };
-        }
-        return p;
-      }));
-      showToast(`Document uploaded and parsed successfully: ${f.name}`, "success");
-    } catch (err) {
-      console.error("Document upload failed:", err);
-      showToast("Online upload failed. Registering document mock representation offline.", "info");
-
-      const mockDoc: DocFile = {
-        id: `doc_${Date.now()}`,
-        name: f.name,
-        size: f.size > 1024 * 1024 ? `${(f.size / (1024 * 1024)).toFixed(1)} MB` : `${(f.size / 1024).toFixed(0)} KB`,
-        type: f.type || 'application/pdf',
-        uploadedAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-      };
-
-      setProjects(prev => prev.map(p => {
-        if (p.id === activeProject.id) {
-          return {
-            ...p,
-            documents: [mockDoc, ...p.documents]
-          };
-        }
-        return p;
-      }));
+      const saved = await submitStreamChat(question, activeProjectId, chatId, turnId, controller.signal, content => {
+        updateChat(activeProjectId, chatId, c => ({ ...c, messages: [...pending, { ...reply, content }] }));
+      });
+      retry.current = null;
+      updateChat(activeProjectId, chatId, c => ({ ...c, messages: [...pending, { ...reply, turnId, ...saved }] }));
+    } catch (error) {
+      retry.current = { chatId, question, turnId };
+      updateChat(activeProjectId, chatId, () => activeChat);
+      setToast({ type: 'error', message: controller.signal.aborted ? 'Stopped. Send again to retry.' : errorMessage(error) });
+      return false;
     } finally {
-      setIsUploading(false);
-      if (topBarFileInputRef.current) {
-        topBarFileInputRef.current.value = '';
-      }
+      setStreamChat(null);
     }
-  };
-
-  // 8. Dynamic offline replies based on tags (used when streaming server is unreachable)
-  const getSimulatedAIResponse = (prompt: string, attachedCount: number): string => {
-    const raw = prompt.toLowerCase();
-    
-    if (raw.includes('oauth') || raw.includes('callback') || raw.includes('scope')) {
-      return [
-        "### Advanced OAuth Consent Setup & Verification Guidelines",
-        "",
-        "I noticed you're exploring OAuth scopes. When handling credentials in Google Cloud Console, always map scopes dynamically to reduce user warnings.",
-        "",
-        "#### Token validation endpoint:",
-        "To inspect active authorization token claims dynamically without triggering full roundtrips, check Google token info:",
-        "```bash",
-        "curl https://oauth2.googleapis.com/tokeninfo?access_token=YOUR_ACCESS_TOKEN",
-        "```",
-        "",
-        "#### Suggested Scopes Hierarchy:",
-        "| Workspace Scope URL | Category | Risk Profile |",
-        "| :--- | :--- | :--- |",
-        "| `.../auth/calendar.readonly` | Calendar | Read-Only (Low) |",
-        "| `.../auth/sheets` | Sheets | Full Write (High) |",
-        "| `.../auth/gmail.modify` | Gmail Inbox | Read/Write (Restricted) |",
-        "",
-        "*Consent Banner Tip:* Keep your testing users limited to under 100 before submitting your branding screen for verified production audits!"
-      ].join('\n');
+    if (!activeChat.messages.length && /^(Welcome Workspace Chat|Chat History )/.test(activeChat.title)) {
+      updateChatTitle(chatId, question.slice(0, 40)).then(saved => {
+        updateChat(activeProjectId, chatId, c => ({ ...c, title: saved.title }));
+      }).catch(() => setToast({ type: 'error', message: 'Could not update the chat title.' }));
     }
+    return true;
+  }
 
-    if (raw.includes('cls') || raw.includes('shift') || raw.includes('transition')) {
-      return [
-        "### Resolving Cumulative Layout Shift in Next.js Transition Portals",
-        "",
-        "To mitigate layouts shifting unexpectedly when page router switches, enforce fixed dimension components or layout placeholders.",
-        "",
-        "#### Recommended Transition Wrapper:",
-        "```typescript",
-        "import { motion, AnimatePresence } from 'motion/react';",
-        "",
-        "export default function SmoothPageWrapper({ children }) {",
-        "  return (",
-        "    <AnimatePresence mode=\"wait\">",
-        "      <motion.div",
-        "        initial={{ opacity: 0, y: 8 }}",
-        "        animate={{ opacity: 1, y: 0 }}",
-        "        exit={{ opacity: 0, y: -8 }}",
-        "        transition={{ duration: 0.22, ease: 'easeInOut' }}",
-        "        className=\"min-h-screen w-full bg-slate-950 text-slate-100\"",
-        "      >",
-        "        {children}",
-        "      </motion.div>",
-        "    </AnimatePresence>",
-        "  );",
-        "}",
-        "```",
-        "",
-        "#### Best CSS Practices:",
-        "- Enforce `content-visibility: auto` on extremely long text rows.",
-        "- Set strict aspect-ratios (`aspect-video` / `aspect-[4/3]`) on skeleton loads to save exact pixels layout boundaries before hydration kicks in."
-      ].join('\n');
-    }
+  const appearance = useAppearance();
+  const [snapshot, setSnapshot] = useState<{ id: string; rows: LibraryItem[] }>();
+  const rows = snapshot?.id === activeProjectId ? snapshot?.rows : undefined;
+  const publish = React.useCallback((id: string, items: LibraryItem[]) => setSnapshot({id, rows: items}), []);
+  const chatting = !!activeChat?.messages.length;
+  const thinking = streamChat === activeChatId && isTyping && activeChat?.messages.at(-1)?.role === 'user';
+  const firstName = String(user.user_metadata?.display_name || user.user_metadata?.full_name || user.email?.split('@')[0] || '').trim().split(/\s+/)[0];
+  const latest = activeProject?.documents[0];
+  const uploaded = latest && toast?.type === 'success' && toast.message.startsWith(`Uploaded ${latest.name}.`);
 
-    if (raw.includes('tailwind') || raw.includes('v4') || raw.includes('theme')) {
-      return [
-        "### Tailwind v4 Styling Cheat Sheet",
-        "",
-        "Here are premium custom `@utility` and background-shading patterns using Tailwind v4 styles:",
-        "",
-        "```css",
-        "@import \"tailwindcss\";",
-        "",
-        "@theme {",
-        "  --color-cyber-dark: #060913;",
-        "  --color-neon-slate: #1e293b;",
-        "}",
-        "",
-        "@utility inline-glow {",
-        "  box-shadow: 0 0 12px var(--color-indigo-500);",
-        "  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);",
-        "}",
-        "```",
-        "",
-        "Using these utilities:",
-        "```html",
-        "<div class=\"bg-cyber-dark text-slate-150 p-6 inline-glow\">",
-        "  Flexible Tailwind v4 Custom Shorter Tokens!",
-        "</div>",
-        "```"
-      ].join('\n');
-    }
-
-    return [
-      "### Interactive Workspace Reply received!",
-      "",
-      `You typed: > *"${prompt}"*`,
-      attachedCount > 0 ? `\n*Reference upload payload metadata detected: parsed and validated ${attachedCount} document sources successfully.*` : "",
-      "",
-      "This is a beautiful, 100% functional modern frontend-only dashboard built using modular components and Tailwind v4 CSS.",
-      "",
-      "#### Here is what you can interact with:",
-      "1. **Dynamic Workspace Projects**: Click **\"New Project\"** in the sidebar to declare custom folders, drag and drop documents, and see initial welcome messages compile instantly.",
-      "2. **Multiple Parallel Chats**: Inside any project, hit **\"New Chat\"** on the top bar. You'll enter a dedicated empty-state context.",
-      "3. **Reference PDF Simulation**: Hit **\"Upload PDF\"** on the workspace bar. You'll see random high-fidelity docs instantly populate. Click the document tag in the top bar to analyze your file directory tree!",
-      "4. **LLM Temperature Adjustments**: Tap the **Yasvanth (Pro Workspace)** card in the bottom left, modify temperature thresholds, change system blueprints, and save values to look at active LocalStorage state persistence.",
-      "",
-      "Feel free to write advanced questions or click recommendation chips on empty chat screens!"
-    ].join('\n');
-  };
-
-  // 9. Action: Sending Message
-  const handleSendMessage = async (text: string, attachedDocs: DocFile[]) => {
-    if (!activeProjectId || !activeChatId) return;
-
-    const activeChat = projects
-      .find(p => p.id === activeProjectId)
-      ?.chats.find(c => c.id === activeChatId);
-
-    const normalizedText = text.trim();
-    const isPlaceholder = activeChat?.title?.startsWith('Chat History ') || activeChat?.title === 'Welcome Workspace Chat';
-    const newTitle = isPlaceholder && normalizedText
-      ? (normalizedText.length > 24 ? normalizedText.substring(0, 24).trim() + '...' : normalizedText)
-      : activeChat?.title || 'New Chat';
-
-    const userMessage: Message = {
-      id: `msg_user_${Date.now()}`,
-      role: 'user',
-      content: text,
-      timestamp: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
-      attachments: attachedDocs
-    };
-
-    // 1. Add user message to state optimistically and update title locally
-    setProjects(prev => {
-      return prev.map(p => {
-        if (p.id === activeProjectId) {
-          return {
-            ...p,
-            chats: p.chats.map(c => {
-              if (c.id === activeChatId) {
-                return {
-                  ...c,
-                  title: newTitle,
-                  messages: [...c.messages, userMessage]
-                };
-              }
-              return c;
-            })
-          };
-        }
-        return p;
-      });
-    });
-
-    if (isPlaceholder && activeChat) {
-      updateChatTitle(activeChatId, newTitle).catch(err => {
-        console.warn('Unable to persist chat title:', err);
-      });
-    }
-
-    // 2. Add temporary blank assistant message for progressive stream typing
-    const assistantMsgId = `msg_async_assistant_${Date.now()}`;
-    const initialAssistantMsg: Message = {
-      id: assistantMsgId,
-      role: 'assistant',
-      content: '',
-      timestamp: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-    };
-
-    setProjects(prev => {
-      return prev.map(p => {
-        if (p.id === activeProjectId) {
-          return {
-            ...p,
-            chats: p.chats.map(c => {
-              if (c.id === activeChatId) {
-                return {
-                  ...c,
-                  messages: [...c.messages, initialAssistantMsg]
-                };
-              }
-              return c;
-            })
-          };
-        }
-        return p;
-      });
-    });
-
-    setIsTyping(true);
-
-    try {
-      await submitStreamChat({
-        question: text,
-        projectId: activeProjectId,
-        chatId: activeChatId,
-        onChunk: (chunk: string) => {
-          // Append the text chunk progressively
-          setProjects(prev => {
-            return prev.map(p => {
-              if (p.id === activeProjectId) {
-                return {
-                  ...p,
-                  chats: p.chats.map(c => {
-                    if (c.id === activeChatId) {
-                      return {
-                        ...c,
-                        messages: c.messages.map(m => {
-                          if (m.id === assistantMsgId) {
-                            return {
-                              ...m,
-                              content: m.content + chunk
-                            };
-                          }
-                          return m;
-                        })
-                      };
-                    }
-                    return c;
-                  })
-                };
-              }
-              return p;
-            });
-          });
-        },
-        onComplete: (fullText: string) => {
-          setIsTyping(false);
-          scrollToBottom();
-        },
-        onError: (streamError) => {
-          console.warn("Live streaming connection failed. Rendering fallbacks:", streamError);
-          const offlineContent = getSimulatedAIResponse(text, attachedDocs.length);
-          
-          setProjects(prev => {
-            return prev.map(p => {
-              if (p.id === activeProjectId) {
-                return {
-                  ...p,
-                  chats: p.chats.map(c => {
-                    if (c.id === activeChatId) {
-                      return {
-                        ...c,
-                        messages: c.messages.map(m => {
-                          if (m.id === assistantMsgId) {
-                            return {
-                              ...m,
-                              content: `*(Streaming Server offline – local workspace response served)*\n\n${offlineContent}`
-                            };
-                          }
-                          return m;
-                        })
-                      };
-                    }
-                    return c;
-                  })
-                };
-              }
-              return p;
-            });
-          });
-          setIsTyping(false);
-        }
-      });
-    } catch (err) {
-      console.error("General submission stream crash:", err);
-      setIsTyping(false);
-    }
-  };
-
-  // Click handler for prompt suggestion chips on empty states
-  const handleSuggestionClick = (prompt: string) => {
-    handleSendMessage(prompt, []);
-  };
+  if (!ready) return (
+    <LoadingScreen message={loadError || 'Connecting to your workspace…'}>
+      <div className="pm-loading-actions">
+        {loadError && <button className="pm-btn pm-btn-primary" onClick={() => {
+          setLoadError('');
+          setAttempt(n => n + 1);
+        }}>Retry</button>}
+        <button className="pm-btn pm-btn-ghost" onClick={onLogout}>Sign out</button>
+      </div>
+    </LoadingScreen>
+  );
 
   return (
-    <div className="flex h-screen w-screen bg-sleek-bg text-sleek-text-secondary select-none overflow-hidden font-sans">
-      
-      {/* 1. Collapsible Sidebar Panel Container */}
-      <Sidebar 
+    <MotionConfig reducedMotion="user">
+    <LibraryContext.Provider value={{rows, publish}}>
+    <div id="stage">
+    <motion.div id="win" initial={{ opacity:0, scale:.94, y:30 }} animate={{opacity:1, scale:1, y:0}} transition={{duration:1,ease:out}}>
+      <div id="titlebar" aria-hidden="true">
+        <i className="dot bg-[#ff5f57]" /><i className="dot bg-[#febc2e]" /><i className="dot bg-[#28c840]" />
+        <span className="title">ProjectMind AI</span>
+      </div>
+      <div id="body">
+
+      <div className="hidden xl:contents">
+      <Sidebar onManage={manage} user={user} onLogout={onLogout}
         projects={projects}
         activeProjectId={activeProjectId}
         activeChatId={activeChatId}
-        user={user}
+
         isOpen={isSidebarOpen}
         onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
         onSelectChat={handleSelectChat}
         onNewProjectClick={handleOpenCreateProject}
-        onOpenSettings={() => setIsSettingsOpen(true)}
+
         onAddNewChat={handleAddNewChat}
       />
 
+      </div>
       {/* Mobile Drawer Overlay when user opens mobile drawer menu */}
       {isSidebarMobileOpen && (
-        <div 
-          className="fixed inset-0 z-30 bg-black/60 md:hidden backdrop-blur-sm animate-fade-in"
+        <dialog ref={drawer} aria-label="Workspace menu" onCancel={() => setIsSidebarMobileOpen(false)}
+          className="fixed inset-0 m-0 h-dvh w-screen max-w-none max-h-none bg-transparent backdrop:bg-black/60 backdrop:backdrop-blur-sm"
           onClick={() => setIsSidebarMobileOpen(false)}
         >
-          <div 
-            className="w-[260px] h-full"
+          <div
+            className="w-fit h-full"
             onClick={(e) => e.stopPropagation()}
           >
-            <Sidebar 
+            <Sidebar onManage={manage} user={user} onLogout={onLogout}
               projects={projects}
               activeProjectId={activeProjectId}
               activeChatId={activeChatId}
-              user={user}
+
               isOpen={true}
               onToggleSidebar={() => setIsSidebarMobileOpen(false)}
               onSelectChat={handleSelectChat}
               onNewProjectClick={() => { setIsSidebarMobileOpen(false); handleOpenCreateProject(); }}
-              onOpenSettings={() => { setIsSidebarMobileOpen(false); setIsSettingsOpen(true); }}
+
               onAddNewChat={(p) => { setIsSidebarMobileOpen(false); handleAddNewChat(p); }}
             />
           </div>
-        </div>
+        </dialog>
       )}
 
       {/* 2. Primary Communication Content Area */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden bg-sleek-bg relative">
-        <TopBar 
+      <main id="main" className={chatting ? 'pm-chat' : 'pm-home'}>
+        <HeroBackground mode={appearance.mode} chat={chatting} thinking={thinking} generating={isTyping && streamChat === activeChatId} />
+        <AnimatePresence>{!chatting && <ModeRail {...appearance} />}</AnimatePresence>
+        <TopBar
           activeProject={activeProject}
           activeChat={activeChat}
           onUploadPDFClick={handleUploadPDFFromUI}
@@ -764,144 +374,180 @@ export default function App() {
           onToggleSidebarMobile={() => setIsSidebarMobileOpen(!isSidebarMobileOpen)}
         />
 
+        {busy && <div role="status" className="pm-busy">{busy}</div>}
         {/* 3. Messages List Display Area */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin flex flex-col bg-sleek-bg/50">
+        <div onScroll={event => {
+          const panel = event.currentTarget;
+          follow.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 72;
+          setShowLatest(!follow.current);
+        }} className="pm-scroll">
+          <AnimatePresence>
           {activeChat && activeChat.messages.length > 0 ? (
-            <div className="flex-1 md:w-[60%] mx-auto w-[92%] py-4 divide-y divide-sleek-border/40">
+            <motion.div key="chat" id="chatinner" initial={{opacity:0, y:16}} animate={{opacity:1,y:0}} transition={{delay:.5,duration:.4,ease:out}}>
               {activeChat.messages.map((message) => (
-                <ChatMessage 
-                  key={message.id} 
-                  message={message} 
-                  user={user} 
-                />
+                <div key={message.id}>
+                  <ChatMessage message={message} streaming={isTyping && streamChat === activeChatId && message === activeChat.messages.at(-1)} />
+                  {!!message.sources?.length && <div className="cites">{message.sources.map((source, i) => (
+                    <CitationChip key={source.chunk_id} source={source} index={i}
+                      onClick={async () => {
+                        try {
+                          const url = await originalPDF(source.document_id);
+                          setCitation(`${url}#page=${source.page}`);
+                        } catch {
+                          setToast({ type: 'error', message: 'Source unavailable or deleted.' });
+                        }
+                      }} />
+                  ))}</div>}
+                  {message.status === 'interrupted' && message.role === 'assistant' && (
+                    <button disabled={isTyping} className="text-sm text-amber-300" onClick={() => {
+                      const prompt = activeChat.messages.find(m => m.turnId === message.turnId && m.role === 'user');
+                      if (prompt) void handleSendMessage(prompt.content, message.turnId);
+                    }}>Interrupted · Retry</button>
+                  )}
+                </div>
               ))}
 
-              {/* Dynamic simulated typing indicator placeholder */}
-              {isTyping && (
-                <div className="flex gap-4 p-4 sm:p-5 justify-start animate-fade-in">
-                  <div className="size-8 sm:size-9 rounded-lg bg-sleek-accent-muted border border-sleek-accent/15 flex items-center justify-center text-sleek-accent select-none animate-pulse">
-                    <Sparkles className="size-4.5 text-sleek-accent animate-spin" />
-                  </div>
-                  <div className="flex flex-col">
-                    <div className="flex items-center gap-2 mb-1.5 text-xs text-sleek-text-secondary font-sans select-none">
-                      <span className="font-semibold text-sleek-text-primary">Aura Assistant</span>
-                      <span>•</span>
-                      <span className="italic text-[10px]">generating spec tokens...</span>
-                    </div>
-                    {/* Animated pulse dots */}
-                    <div className="flex items-center gap-1.5 bg-sleek-input border border-sleek-border px-4 py-3.5 rounded-2xl rounded-tl-none w-20 justify-center">
-                      <div className="size-1.5 rounded-full bg-sleek-accent animate-bounce" style={{ animationDelay: '0ms' }} />
-                      <div className="size-1.5 rounded-full bg-sleek-accent/70 animate-bounce" style={{ animationDelay: '150ms' }} />
-                      <div className="size-1.5 rounded-full bg-sleek-accent/40 animate-bounce" style={{ animationDelay: '300ms' }} />
-                    </div>
-                  </div>
+              {thinking && <ThinkingIndicator />}
+              {!isTyping && activeChat.messages.at(-1)?.role === 'assistant' && (
+                <div className="sugg">
+                  {['Summarize the key points', 'Explain in more detail'].map((prompt, i) => (
+                    <motion.button key={prompt} className="sg" disabled={!!busy} onClick={() => handleSendMessage(prompt)}
+                      initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{duration:.4,delay:i*.1,ease:out}}>{prompt}</motion.button>
+                  ))}
                 </div>
               )}
               <div ref={messagesEndRef} />
-            </div>
+            </motion.div>
           ) : (
-            /* 4. Beautiful Dashboard Empty State of ChatGPT/Claude design rules */
-            <div className="flex-1 md:w-[60%] mx-auto w-[92%] px-4 flex flex-col justify-center items-center text-center py-6 select-none animate-fade-in bg-sleek-bg/40">
-              <h2 className="text-3xl sm:text-[38px] font-sans font-semibold text-white tracking-tight mb-8">
-                What's on your mind today?
-              </h2>
-
-              {activeProject ? (
-                <div className="flex flex-wrap items-center justify-center gap-3 w-full max-w-2xl animate-fade-in">
-                  <button
-                    onClick={() => handleSuggestionClick("Create an image describing a modern responsive dashboard structure")}
-                    className="flex items-center gap-2.5 px-4.5 py-2.5 border border-neutral-800 bg-transparent hover:bg-neutral-800/50 text-[#ececec] rounded-full text-[13px] font-sans font-medium transition duration-150 cursor-pointer shadow-sm active:scale-95"
-                  >
-                    <Image className="size-4 text-orange-400" />
-                    <span>Create an image</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleSuggestionClick("Write or edit custom style variables inside index.css")}
-                    className="flex items-center gap-2.5 px-4.5 py-2.5 border border-neutral-800 bg-transparent hover:bg-neutral-800/50 text-[#ececec] rounded-full text-[13px] font-sans font-medium transition duration-150 cursor-pointer shadow-sm active:scale-95"
-                  >
-                    <PenTool className="size-4 text-blue-400" />
-                    <span>Write or edit</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleSuggestionClick("Look up standard Tailwind CSS fluid spacing rules")}
-                    className="flex items-center gap-2.5 px-4.5 py-2.5 border border-neutral-800 bg-transparent hover:bg-neutral-800/50 text-[#ececec] rounded-full text-[13px] font-sans font-medium transition duration-150 cursor-pointer shadow-sm active:scale-95"
-                  >
-                    <Globe className="size-4 text-emerald-400" />
-                    <span>Look something up</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-4">
-                  <p className="text-sm text-neutral-400 max-w-md leading-relaxed mb-2">
-                    Declare your workspace project folders to index manuals, generate source modules, and test sandbox callbacks instantly.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleOpenCreateProject}
-                    id="empty-state-create-project-btn"
-                    className="flex items-center gap-2 px-5 py-2.5 bg-[#2f2f2f] hover:bg-[#3d3d3d] hover:scale-103 text-[#ececec] rounded-full text-xs font-bold shadow-xl transition-all cursor-pointer"
-                  >
-                    <PlusCircle className="size-4 text-white/85" />
-                    <span>Build First Project Now</span>
-                  </button>
-                </div>
-              )}
-            </div>
+            <DashboardHome key="dashboard" name={firstName} project={activeProject} mode={appearance.mode}>
+              {!activeProject ? <div className="mt-6">
+                <h2 className="sr-only">Create your first project</h2>
+                <button id="empty-state-create-project-btn" className="newchat" onClick={handleOpenCreateProject}>
+                  <PlusCircle size={18} />Create project
+                </button>
+              </div> : !activeChat ? <button className="sg mt-5" onClick={() => handleAddNewChat()}>New Chat</button>
+                : !(rows?.length ?? activeProject.documents.length) && <button className="sg mt-5" onClick={handleUploadPDFFromUI}>Upload a PDF</button>}
+            </DashboardHome>
           )}
+          </AnimatePresence>
         </div>
-
+        <div className="pm-controls">
+        {showLatest && <button className="self-center rounded-full border border-pm-border px-4 py-1 text-sm text-white"
+          onClick={() => messagesEndRef.current?.scrollIntoView({ block: 'end' })}>Jump to latest ↓</button>}
+        {isTyping && <div className="pm-gen-bar">
+          {streamChat !== activeChatId ? <span>Generating in another chat</span> : !thinking && <WritingBadge />}
+          <button className="pm-stop" onClick={() => abort.current?.abort()}><i aria-hidden="true" />Stop generation</button>
+        </div>}
+        {citation && <dialog ref={viewer} className="m-auto rounded-xl bg-white p-3 text-pm-text-primary backdrop:bg-black/70"
+          onCancel={() => setCitation('')}>
+          <button className="mb-2" onClick={() => setCitation('')}>Close source</button>
+          <iframe title="Cited page" className="w-[80vw] h-[78vh]" src={citation} />
+        </dialog>}
+        </div>
         {/* 5. Sticky Bottom Chat Input panel bar */}
-        {activeProject && (
-          <ChatInput 
-            onSendMessage={handleSendMessage} 
-            projectFiles={activeProject.documents} 
-            disabled={isTyping || isUploading}
+        {activeChat && (
+          <ChatInput
+            projectName={activeProject?.name} followUp={chatting}
+            onSendMessage={handleSendMessage}
+            key={activeChat.id}
+            onUpload={handleUploadPDFFromUI}
+            disabled={isTyping || !!busy}
           />
         )}
+        {uploaded && <SuccessSheet name={latest.name} item={rows?.find(item => item.id === latest.id)} close={() => setToast(null)} />}
+      </main>
       </div>
+    </motion.div>
 
       {/* Hidden file input for header PDF upload trigger */}
-      <input 
+      <input
         type="file"
         ref={topBarFileInputRef}
         onChange={handleTopBarFileChange}
         className="hidden"
-        accept=".pdf,.json,.txt,.md,.css,.js"
+        accept=".pdf"
       />
 
       {/* Modern float notifications toast */}
-      {toast && (
-        <div className={`fixed top-4 right-4 z-55 flex items-center gap-2.5 px-4.5 py-3 rounded-lg border shadow-2xl animate-scale-up text-xs font-sans ${
-          toast.type === 'success' 
-            ? 'bg-emerald-950/90 border-emerald-500/20 text-emerald-200' 
+      {toast && !uploaded && (
+        <div className={`fixed top-4 right-4 max-w-[90vw] max-h-[70vh] overflow-auto z-55 flex items-center gap-2.5 px-4.5 py-3 rounded-lg border shadow-2xl animate-scale-up text-xs font-sans ${
+          toast.type === 'success'
+            ? 'bg-emerald-950/90 border-emerald-500/20 text-emerald-200'
             : toast.type === 'error'
             ? 'bg-rose-950/90 border-rose-500/20 text-rose-200'
-            : 'bg-neutral-900/90 border-neutral-700 text-neutral-200'
+            : 'bg-white/90 border-pm-border text-pm-text-primary'
         }`}>
           <div className={`size-1.5 rounded-full ${
             toast.type === 'success' ? 'bg-emerald-400' : toast.type === 'error' ? 'bg-rose-400' : 'bg-neutral-400 animate-pulse'
           }`} />
-          <span>{toast.message}</span>
-          <button onClick={() => setToast(null)} className="ml-1.5 text-neutral-400 hover:text-white cursor-pointer font-bold">&times;</button>
+          <span role={toast.type === 'error' ? 'alert' : 'status'}>{toast.message}</span>
+          <button aria-label="Dismiss notification" onClick={() => setToast(null)} className="ml-1.5 text-pm-muted hover:text-white cursor-pointer font-bold">&times;</button>
         </div>
       )}
 
+      {editing && (
+        <dialog ref={dialog} aria-label={editing.chat ? 'Chat settings' : 'Project settings'} className="pm-modal"
+          onCancel={event => { if (busy) event.preventDefault(); else setEditing(null); }}>
+          <form onSubmit={saveChanges}>
+            {!confirmDelete ? <>
+              <header className="pm-modal-head">
+                <span className="pm-modal-icon">{editing.chat ? <MessageSquare size={18} /> : <Folder size={18} />}</span>
+                <div className="min-w-0">
+                  <h2>{editing.chat ? 'Chat settings' : 'Project settings'}</h2>
+                  <p className="truncate">{editing.chat ? `In ${editing.project.name}` : `${editing.project.chats.length} chat${editing.project.chats.length === 1 ? '' : 's'}`}</p>
+                </div>
+                <button type="button" className="pm-icon-btn ml-auto" aria-label="Close settings" disabled={!!busy} onClick={() => setEditing(null)}><X size={18} /></button>
+              </header>
+              {editError && <p role="alert" className="pm-modal-error">{editError}</p>}
+              <fieldset disabled={!!busy} className="pm-modal-body">
+                <label className="pm-field">{editing.chat ? 'Chat name' : 'Project name'}
+                  <input name="name" required maxLength={120} autoFocus defaultValue={editing.chat?.title ?? editing.project.name} />
+                </label>
+                {!editing.chat && <label className="pm-field">Description <span>Optional</span>
+                  <textarea name="description" rows={3} maxLength={2000} defaultValue={editing.project.description ?? ''}
+                    placeholder="What is this project about?" />
+                </label>}
+                <section className="pm-danger">
+                  <div>
+                    <h3>Delete this {editing.chat ? 'chat' : 'project'}</h3>
+                    <p>{editing.chat ? 'Removes the conversation and its messages.' : 'Removes every chat, message and uploaded PDF in it.'}</p>
+                  </div>
+                  <button type="button" className="pm-btn pm-btn-danger-outline" onClick={() => { setEditError(''); setConfirmDelete(true); }}>
+                    <Trash2 size={15} />Delete
+                  </button>
+                </section>
+              </fieldset>
+              <footer className="pm-modal-foot">
+                <button type="button" className="pm-btn pm-btn-ghost" disabled={!!busy} onClick={() => setEditing(null)}>Cancel</button>
+                <button type="submit" className="pm-btn pm-btn-primary" disabled={!!busy}>{busy || 'Save changes'}</button>
+              </footer>
+            </> : <>
+              <div className="pm-confirm">
+                <span className="pm-confirm-icon"><Trash2 size={22} /></span>
+                <h2>Delete {editing.chat ? 'chat' : 'project'}?</h2>
+                <p className="break-words">
+                  “{editing.chat?.title ?? editing.project.name}” and {editing.chat ? 'all its messages' : 'all its chats, messages and indexed documents'} will be permanently deleted. This cannot be undone.
+                </p>
+                {editError && <p role="alert" className="pm-modal-error">{editError}</p>}
+              </div>
+              <footer className="pm-modal-foot">
+                <button type="button" className="pm-btn pm-btn-ghost" disabled={!!busy} onClick={() => setEditing(null)}>Cancel</button>
+                <button type="submit" className="pm-btn pm-btn-danger" disabled={!!busy}>{busy || 'Confirm deletion'}</button>
+              </footer>
+            </>}
+          </form>
+        </dialog>
+      )}
+
       {/* 6. Dynamic Create Project Modal Overlay */}
-      <CreateProjectModal 
+      <CreateProjectModal
         isOpen={isCreateProjectOpen}
         onClose={() => setIsCreateProjectOpen(false)}
         onCreate={handleCreateProject}
       />
 
-      {/* 7. Dynamic Workspace Settings Dialog Overlay */}
-      <SettingsModal 
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        user={user}
-        onSaveUser={setUser}
-      />
     </div>
+    </LibraryContext.Provider>
+    </MotionConfig>
   );
 }

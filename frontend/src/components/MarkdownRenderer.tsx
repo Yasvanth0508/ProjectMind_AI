@@ -9,7 +9,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
   // Simple yet highly functional custom Markdown tokenizer and renderer to avoid dependency conflicts.
   const lines = content.split('\n');
   const elements: React.ReactNode[] = [];
-  
+
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
@@ -20,13 +20,13 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
       const language = match ? match[1] : 'code';
       const codeLines: string[] = [];
       i++; // skip opening backticks
-      
+
       while (i < lines.length && !lines[i].trim().startsWith('```')) {
         codeLines.push(lines[i]);
         i++;
       }
       i++; // skip closing backticks
-      
+
       const codeString = codeLines.join('\n');
       elements.push(
         <CodeBlock key={`code-${i}`} language={language} code={codeString} />
@@ -39,7 +39,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
       const headerRow = line.trim();
       const separatorRow = lines[i + 1].trim();
       i += 2; // Move past header and separator match
-      
+
       const tableRows: string[] = [];
       while (i < lines.length && lines[i].trim().startsWith('|')) {
         tableRows.push(lines[i].trim());
@@ -47,11 +47,11 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
       }
 
       elements.push(
-        <MarkdownTable 
-          key={`table-${i}`} 
-          header={headerRow} 
-          separator={separatorRow} 
-          rows={tableRows} 
+        <MarkdownTable
+          key={`table-${i}`}
+          header={headerRow}
+          separator={separatorRow}
+          rows={tableRows}
         />
       );
       continue;
@@ -64,7 +64,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
         const level = headerMatch[1].length;
         const text = headerMatch[2];
         const parsedText = parseInlineFormatting(text);
-        
+
         switch (level) {
           case 1:
             elements.push(<h1 key={`h1-${i}`} id={`md-h1-${i}`} className="text-xl sm:text-2xl font-bold text-slate-100 tracking-tight mt-6 mb-3">{parsedText}</h1>);
@@ -176,7 +176,6 @@ function CodeBlock({ language, code }: { language: string; code: string; key?: s
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
 
-    const highlightPattern = (pattern: RegExp, replacement: string) => escaped.replace(pattern, replacement);
     const wrapStrings = (code: string) =>
       code.replace(/([`'\"])(.*?)(\1)/g, '<span class="text-amber-200/95">$1$2$3</span>');
 
@@ -265,8 +264,8 @@ function CodeBlock({ language, code }: { language: string; code: string; key?: s
       {/* Code Body */}
       <div className="p-4 overflow-x-auto font-mono text-xs text-slate-300 leading-relaxed bg-[#0b0f19]">
         <pre>
-          <code 
-            dangerouslySetInnerHTML={{ __html: highlightCode(code, language) }} 
+          <code
+            dangerouslySetInnerHTML={{ __html: highlightCode(code, language) }}
             className="block text-left"
           />
         </pre>
@@ -322,7 +321,7 @@ function parseInlineFormatting(text: string): React.ReactNode[] {
   // Match **bold**, *italic*, and `code` tokens
   const regex = /(\*\*.*?\*\*|\*.*?\*|`.*?`)/g;
   const parts = text.split(regex);
-  
+
   return parts.map((part, index) => {
     if (part.startsWith('**') && part.endsWith('**')) {
       return (
@@ -340,7 +339,7 @@ function parseInlineFormatting(text: string): React.ReactNode[] {
     }
     if (part.startsWith('`') && part.endsWith('`')) {
       return (
-        <code key={index} className="bg-slate-800 px-1.5 py-0.5 rounded text-xs text-rose-300 font-mono">
+        <code key={index} className="bg-slate-800 px-1.5 py-0.5 rounded text-xs text-rose-700 font-mono">
           {part.slice(1, -1)}
         </code>
       );

@@ -1,21 +1,11 @@
-import React, { useState } from 'react';
-import { 
-  Plus, 
-  UploadCloud, 
-  Folder, 
-  MessageSquare, 
-  FileText, 
-  CornerDownRight, 
-  Eye, 
-  Sparkles, 
-  ChevronsUpDown,
-  BookOpen,
-  Calendar,
-  X,
-  PlusCircle,
-  Menu
-} from 'lucide-react';
-import { Project, Chat, DocFile } from '../types';
+import { useContext } from 'react';
+import { LibraryContext } from './WorkspaceVisuals';
+import { useEffect, useRef, useState } from 'react';
+import { Plus, UploadCloud, Folder, FileText, X, Menu } from 'lucide-react';
+import { Project, Chat } from '../types';
+
+import { deletePDF, LibraryItem, listDocuments, originalPDF, retryPDF } from '../api/uploadApi';
+import { errorMessage } from '../api/client';
 
 interface TopBarProps {
   activeProject: Project | null;
@@ -34,114 +24,151 @@ export function TopBar({
 }: TopBarProps) {
   const [showDocsPopover, setShowDocsPopover] = useState(false);
 
-  return (
-    <div className="h-16 border-b border-sleek-border bg-sleek-sidebar px-4 sm:px-6 flex items-center justify-between select-none flex-shrink-0 z-30">
-      
-      {/* Context info (Project & Chat details) */}
-      <div className="flex items-center gap-3 min-w-0">
-        {/* Mobile menu trigger */}
-        <button
-          onClick={onToggleSidebarMobile}
-          className="p-1 px-2 md:hidden text-sleek-text-secondary hover:text-sleek-text-primary hover:bg-sleek-border border border-sleek-border rounded cursor-pointer transition-colors"
-          title="Toggle Sidebar Menu"
-        >
-          <Menu className="size-4" />
-        </button>
-
-        {activeProject ? (
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="flex items-center gap-1 text-sleek-text-secondary text-xs truncate max-w-[120px] sm:max-w-none">
-              <Folder className="size-3 text-sleek-text-secondary" />
-              <span className="font-semibold text-sleek-text-secondary hover:text-sleek-text-primary transition-colors uppercase tracking-wider text-[10px]">
-                {activeProject.name}
-              </span>
-            </div>
-            
-            <span className="text-sleek-border select-none text-xs">/</span>
-
-            <div className="flex items-center gap-1.5 text-sleek-text-primary text-xs sm:text-sm font-medium min-w-0">
-              <MessageSquare className="size-3.5 text-sleek-accent" />
-              <span className="truncate">{activeChat ? activeChat.title : "Start new chat..."}</span>
-            </div>
-
-            {/* Document stats flag with interactive inventory viewer */}
-            {activeProject.documents.length > 0 && (
-              <div className="relative ml-1 sm:ml-2">
-                <button
-                  onClick={() => setShowDocsPopover(!showDocsPopover)}
-                  className="flex items-center gap-1 px-2 py-0.5 rounded bg-sleek-accent-muted hover:bg-sleek-input border border-sleek-border text-[10px] text-sleek-text-primary font-mono transition-all cursor-pointer shadow-inner"
-                >
-                  <FileText className="size-3 text-sleek-accent" />
-                  <span>{activeProject.documents.length} Docs</span>
-                  <ChevronsUpDown className="size-2.5 text-sleek-text-secondary" />
-                </button>
-
-                {/* Popover */}
-                {showDocsPopover && (
-                  <div className="absolute left-0 mt-2 w-[280px] bg-sleek-modal border border-sleek-border rounded-xl p-3 shadow-2xl z-50 animate-scale-up">
-                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-sleek-border text-xs text-sleek-text-secondary select-none">
-                      <span className="font-semibold tracking-wider text-[10px] uppercase">Project Inventory ({activeProject.documents.length})</span>
-                      <button 
-                        onClick={() => setShowDocsPopover(false)}
-                        className="text-sleek-text-secondary hover:text-sleek-text-primary text-xs"
-                      >
-                        <X className="size-3" />
-                      </button>
-                    </div>
-                    
-                    <div className="space-y-1.5 max-h-[200px] overflow-y-auto pr-0.5">
-                      {activeProject.documents.map((doc) => (
-                        <div key={doc.id} className="flex flex-col p-2 bg-sleek-bg border border-sleek-border rounded-lg text-xs hover:border-sleek-accent-hover transition-colors">
-                          <div className="flex items-center gap-2">
-                            <BookOpen className="size-3.5 text-sleek-accent flex-shrink-0" />
-                            <span className="truncate font-medium text-sleek-text-primary">{doc.name}</span>
-                          </div>
-                          <div className="flex items-center justify-between mt-1 text-[10px] text-sleek-text-secondary font-mono">
-                            <span>{doc.size}</span>
-                            <span className="flex items-center gap-1"><Calendar className="size-2.5" /> {doc.uploadedAt}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5 text-sleek-text-primary text-sm font-medium">
-            <Sparkles className="size-4 text-sleek-accent animate-pulse" />
-            <span>Select/Create a workspace project</span>
-          </div>
-        )}
-      </div>
-
-      {/* Primary TopBar Actions */}
-      <div className="flex items-center gap-2">
-        {activeProject && (
-          <>
-            <button
-              onClick={onUploadPDFClick}
-              id="upload-pdf-topbar-btn"
-              className="flex items-center gap-1.5 px-3 py-1.5 lg:px-4 lg:py-2 text-xs font-semibold text-sleek-text-primary bg-sleek-input border border-sleek-border hover:border-sleek-accent/40 hover:bg-sleek-border/70 rounded-lg transition-all duration-150 cursor-pointer shadow-sm active:scale-95"
-            >
-              <UploadCloud className="size-3.5 text-sleek-accent" />
-              <span className="hidden sm:inline">Upload PDF</span>
-              <span className="inline sm:hidden">PDF</span>
-            </button>
-
-            <button
-              onClick={onNewChatClick}
-              id="new-chat-topbar-btn"
-              className="flex items-center gap-1.5 px-3 py-1.5 lg:px-4 lg:py-2 text-xs font-bold text-black bg-sleek-accent hover:bg-sleek-accent-hover rounded-lg transition-all duration-150 cursor-pointer shadow-md shadow-black/20 active:scale-95"
-            >
-              <Plus className="size-3.5" />
-              <span className="hidden sm:inline">New Chat</span>
-              <span className="inline sm:hidden">Chat</span>
-            </button>
-          </>
-        )}
-      </div>
+  const {rows} = useContext(LibraryContext);
+  const count = rows?.filter(row => row.status === 'ready').length;
+  return <header id="topbar">
+    <button className="xl:hidden text-white" title="Toggle Sidebar Menu" onClick={onToggleSidebarMobile}><Menu size={18} /></button>
+    <div className="crumb">
+      <Folder size={18} /><span className="truncate">{activeProject?.name ?? 'ProjectMind'}</span>
+      {activeChat && <span className="muted hidden truncate sm:block">/　{activeChat.title}</span>}
     </div>
+    {activeProject && <>
+      <button id="pm-documents" aria-label="Documents" className="glass" onClick={() => setShowDocsPopover(!showDocsPopover)}>
+        {count ? <i className="gdot" /> : <FileText size={16} />}
+        <span className="hidden sm:inline">{count === undefined ? 'Documents' : `${count} PDF${count===1?'':'s'} ready`}</span>
+      </button>
+      {showDocsPopover && <Library key={activeProject.id} projectId={activeProject.id} close={() => setShowDocsPopover(false)} />}
+      <button className="glass" onClick={onUploadPDFClick} aria-label="Upload PDF" id="upload-pdf-topbar-btn">
+        <UploadCloud size={16} /><span className="hidden sm:inline">Upload PDF</span>
+      </button>
+      <button className="glass xl:hidden" onClick={onNewChatClick} aria-label="New chat" id="new-chat-topbar-btn"><Plus size={16} /></button>
+    </>}
+  </header>;
+}
+
+function Library({ projectId, close }: { projectId: string; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const {publish} = useContext(LibraryContext);
+  const [items, setItems] = useState<LibraryItem[]>();
+  useEffect(() => {
+    if (items) publish(projectId, items);
+  }, [items, projectId, publish]);
+  const [busy, setBusy] = useState('Loading documents…');
+  const [error, setError] = useState('');
+  const [preview, setPreview] = useState('');
+  const [deleting, setDeleting] = useState('');
+
+  useEffect(() => {
+    dialog.current?.showModal();
+    void run('Loading documents…', refresh);
+  }, [projectId]);
+
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview);
+  }, [preview]);
+
+  useEffect(() => {
+    if (busy || !items?.some(item => item.status === 'pending')) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      try {
+        const latest = await listDocuments(projectId);
+        if (current) setItems(latest);
+      } catch (err) {
+        if (current) setError(errorMessage(err));
+      }
+    }, 2500);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [busy, items, projectId]);
+
+  async function refresh() {
+    setItems(await listDocuments(projectId));
+  }
+
+  async function run(label: string, action: () => Promise<void>) {
+    setBusy(label);
+    setError('');
+    try {
+      await action();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  function open(item: LibraryItem, download: boolean) {
+    return run('Fetching PDF…', async () => {
+      const url = await originalPDF(item.id);
+      if (!download && dialog.current) {
+        setPreview(url);
+        return;
+      }
+      if (download) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = item.filename;
+        link.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+  }
+
+  return (
+    <dialog ref={dialog} onCancel={close} aria-label="Project documents"
+      className="m-auto w-[min(90vw,760px)] rounded-2xl border border-pm-border bg-pm-modal text-pm-text-primary p-5 backdrop:bg-black/70">
+      <header className="flex items-center gap-4 mb-4">
+        <h2 className="font-semibold flex-1">Project documents</h2>
+        <button className="text-xs" disabled={!!busy} onClick={() => preview ? setPreview('') : run('Refreshing…', refresh)}>
+          {preview ? 'Back to documents' : 'Refresh'}
+        </button>
+        <button aria-label="Close documents" onClick={close}><X className="size-4" /></button>
+      </header>
+      {busy && <p role="status">{busy}</p>}
+      {error && <p role="alert" className="text-rose-700">{error}</p>}
+      {preview ? <iframe title="PDF preview" src={preview} className="w-full h-[70vh]" /> : (
+        <fieldset disabled={!!busy} className="max-h-[65vh] overflow-y-auto space-y-3">
+          {items?.length === 0 && <p>No documents yet. Use Upload PDF to add one.</p>}
+          {items?.map(item => (
+            <article key={item.id} className="p-4 rounded-xl bg-pm-input space-y-2 text-sm">
+              <h3 className="break-all font-medium">{item.filename}</h3>
+              <p className="text-xs text-pm-muted">{item.byte_size ? `${Math.ceil(item.byte_size / 1024)} KB` : 'Index only'} · {new Date(item.created_at).toLocaleDateString()} · {item.status}</p>
+              {item.status !== 'ready' && <div className="space-y-1 text-xs">
+                {item.total_chunks > 0 ? <>
+                  <p>{item.stored_chunks} of {item.total_chunks} chunks saved</p>
+                  <progress aria-label="Saved chunks" className="w-full accent-indigo-400" value={item.stored_chunks} max={item.total_chunks} />
+                </> : item.status === 'pending' && <p>Waiting for text extraction…</p>}
+                {item.index_error && <p className="text-rose-700">{item.index_error}</p>}
+                {item.status === 'pending' && item.lease_until && Date.parse(item.lease_until) <= Date.now() && <p>Indexing stalled. Retry to resume.</p>}
+              </div>}
+              <div className="flex flex-wrap gap-4 text-xs text-blue-700">
+                {deleting === item.id ? <>
+                  <span className="text-rose-700">Permanently remove this PDF and its index?</span>
+                  <button onClick={() => setDeleting('')}>Cancel</button>
+                  <button onClick={() => run('Deleting…', async () => {
+                    await deletePDF(item.id);
+                    setItems(previous => previous?.filter(doc => doc.id !== item.id));
+                    setDeleting('');
+                  })}>Confirm deletion</button>
+                </> : <>
+                  {!!item.byte_size && <>
+                    <button onClick={() => open(item, false)}>Preview</button>
+                    <button onClick={() => open(item, true)}>Download</button>
+                    {item.status !== 'ready' && (!item.lease_until || Date.parse(item.lease_until) <= Date.now()) && <button onClick={() => run('Indexing…', async () => {
+                      await retryPDF(item.id);
+                      await refresh();
+                    })}>Retry indexing</button>}
+                  </>}
+                  <button className="text-rose-700" onClick={() => setDeleting(item.id)}>Delete</button>
+                </>}
+              </div>
+            </article>
+          ))}
+        </fieldset>
+      )}
+    </dialog>
   );
 }

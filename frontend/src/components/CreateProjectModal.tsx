@@ -1,11 +1,10 @@
 import React, { useState, useRef } from 'react';
 import { X, UploadCloud, FileText, AlertCircle, Trash2 } from 'lucide-react';
-import { DocFile } from '../types';
 
 interface CreateProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCreate: (name: string, description: string, files: File[]) => void;
+  onCreate: (name: string, description: string, files: File[]) => Promise<void>;
 }
 
 interface FileWithMeta {
@@ -16,12 +15,18 @@ interface FileWithMeta {
 }
 
 export function CreateProjectModal({ isOpen, onClose, onCreate }: CreateProjectModalProps) {
-  const [name, setName] = useState('');
+  const [saving, setSaving] = useState(false);
   const [description, setDescription] = useState('');
+  const [name, setName] = useState('');
   const [files, setFiles] = useState<FileWithMeta[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const dialog = useRef<HTMLDialogElement>(null);
+  React.useEffect(() => {
+    if (isOpen) dialog.current?.showModal();
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -36,13 +41,17 @@ export function CreateProjectModal({ isOpen, onClose, onCreate }: CreateProjectM
   };
 
   const addNewFiles = (incomingFiles: FileList | null) => {
-    if (!incomingFiles) return;
-    
+    if (saving || !incomingFiles) return;
+
     const fileArray: FileWithMeta[] = [];
     for (let i = 0; i < incomingFiles.length; i++) {
       const f = incomingFiles[i];
+      if (f.type !== 'application/pdf' || f.size > 10 * 1024 * 1024) {
+        setErrorMsg('Select PDFs up to 10 MB each.');
+        return;
+      }
       const readableSize = (f.size / (1024 * 1024)).toFixed(1) + ' MB';
-      
+
       fileArray.push({
         file: f,
         name: f.name,
@@ -69,39 +78,51 @@ export function CreateProjectModal({ isOpen, onClose, onCreate }: CreateProjectM
     setFiles(prev => prev.filter((_, idx) => idx !== indexToRemove));
   };
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     if (!name.trim()) {
       setErrorMsg('Please specify a project name.');
       return;
     }
     const rawFiles = files.map(item => item.file);
-    onCreate(name.trim(), description.trim(), rawFiles);
+    setSaving(true);
+    setErrorMsg('');
+    try {
+      await onCreate(name.trim(), description.trim(), rawFiles);
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Project creation failed.');
+      return;
+    } finally {
+      setSaving(false);
+    }
     // Reset and close
-    setName('');
     setDescription('');
+    setName('');
     setFiles([]);
     setErrorMsg('');
     onClose();
   };
 
   const triggerFileInput = () => {
-    fileInputRef.current?.click();
+    if (!saving) fileInputRef.current?.click();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in select-none">
-      <div 
+    <dialog ref={dialog} aria-label="Create project" onCancel={event => {
+      if (saving) event.preventDefault();
+      else onClose();
+    }} className="m-auto w-[min(92vw,512px)] bg-transparent text-pm-text-primary backdrop:bg-black/60 backdrop:backdrop-blur-sm">
+      <div
         id="create-project-modal-box"
-        className="relative w-full max-w-lg bg-sleek-modal border border-sleek-border rounded-xl overflow-hidden shadow-2xl animate-scale-up"
+        className="relative w-full max-w-lg bg-pm-modal border border-pm-border rounded-xl max-h-[90dvh] overflow-y-auto shadow-2xl animate-scale-up"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-sleek-border bg-sleek-sidebar/40">
-          <h2 className="text-base font-semibold text-sleek-text-primary flex items-center gap-2">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-pm-border bg-pm-sidebar/40">
+          <h2 className="text-base font-semibold text-pm-text-primary flex items-center gap-2">
             <span>Create New Workspace Project</span>
           </h2>
-          <button 
-            onClick={onClose}
-            className="p-1 rounded text-sleek-text-secondary hover:text-sleek-text-primary hover:bg-sleek-border transition-colors cursor-pointer"
+          <button
+            aria-label="Close project form" disabled={saving} onClick={onClose}
+            className="p-1 rounded text-pm-text-secondary hover:text-pm-text-primary hover:bg-pm-border transition-colors cursor-pointer"
           >
             <X className="size-4" />
           </button>
@@ -117,74 +138,76 @@ export function CreateProjectModal({ isOpen, onClose, onCreate }: CreateProjectM
           )}
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-sleek-text-secondary">Project Name</label>
-            <input 
-              type="text"
+            <label className="text-xs font-medium text-pm-text-secondary">Project Name</label>
+            <input
+              aria-label="Project name" type="text" maxLength={120}
               placeholder="e.g. Acme API Router"
-              value={name}
+              disabled={saving} value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm bg-sleek-input border border-sleek-border rounded-lg text-sleek-text-primary placeholder-sleek-text-secondary/50 focus:outline-none focus:border-sleek-accent/65 focus:ring-1 focus:ring-sleek-accent/25 transition-all"
+              className="w-full px-3.5 py-2 text-sm bg-pm-input border border-pm-border rounded-lg text-pm-text-primary placeholder-pm-text-secondary/50 focus:outline-none focus:border-pm-accent/65 focus:ring-1 focus:ring-pm-accent/25 transition-all"
               autoFocus
             />
           </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-sleek-text-secondary">Description (Optional)</label>
-            <textarea 
-              placeholder="Provide a quick brief explanation of files or scope..."
-              value={description}
-              rows={2}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm bg-sleek-input border border-sleek-border rounded-lg text-sleek-text-primary placeholder-sleek-text-secondary/50 focus:outline-none focus:border-sleek-accent/65 focus:ring-1 focus:ring-sleek-accent/25 transition-all resize-none animate-slide-up"
-            />
-          </div>
+          <label className="block text-xs">Description (optional)
+            <textarea rows={2} disabled={saving} value={description} maxLength={2000}
+              onChange={e => setDescription(e.target.value)}
+              className="mt-1 block w-full rounded-lg bg-pm-input p-3 text-sm text-pm-text-primary" />
+          </label>
 
           {/* Drag & Drop File Upload Area */}
           <div className="space-y-1">
-            <label className="text-xs font-medium text-sleek-text-secondary">Upload Referenced Documents (PDF, MD, text files)</label>
+            <label className="text-xs font-medium text-pm-text-secondary">Upload Referenced Documents (PDF)</label>
             <div
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
+              role="button" tabIndex={0}
+              onKeyDown={event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  triggerFileInput();
+                }
+              }}
               onClick={triggerFileInput}
               className={`flex flex-col items-center justify-center p-6 border border-dashed rounded-lg transition-all duration-150 cursor-pointer text-center select-none ${
-                isDragging 
-                  ? 'border-sleek-accent bg-sleek-accent-muted' 
-                  : 'border-sleek-border bg-sleek-bg hover:bg-sleek-input hover:border-sleek-accent/40'
+                isDragging
+                  ? 'border-pm-accent bg-pm-accent-muted'
+                  : 'border-pm-border bg-pm-bg hover:bg-pm-input hover:border-pm-accent/40'
               }`}
             >
-              <input 
-                type="file" 
-                ref={fileInputRef} 
-                onChange={handleFileSelect} 
-                multiple 
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileSelect}
+                multiple
                 className="hidden"
-                accept=".pdf,.json,.txt,.md,.css,.js"
+                accept=".pdf"
               />
-              <UploadCloud className={`size-8 mb-2 ${isDragging ? 'text-sleek-accent animate-bounce' : 'text-sleek-text-secondary'}`} />
-              <p className="text-xs font-medium text-sleek-text-primary">
-                Drag and drop your PDF docs here Or <span className="text-sleek-accent hover:underline font-semibold">browse files</span>
+              <UploadCloud className={`size-8 mb-2 ${isDragging ? 'text-pm-accent animate-bounce' : 'text-pm-text-secondary'}`} />
+              <p className="text-xs font-medium text-pm-text-primary">
+                Drag and drop your PDF docs here Or <span className="text-pm-accent hover:underline font-semibold">browse files</span>
               </p>
-              <p className="text-[10px] text-sleek-text-secondary mt-1">PDFs, JSONs, Markdown up to 10MB each</p>
+              <p className="text-[10px] text-pm-text-secondary mt-1">PDFs up to 10MB each</p>
             </div>
           </div>
 
           {/* Attached Files List */}
           {files.length > 0 && (
             <div className="space-y-1.5 max-h-[140px] overflow-y-auto pr-1">
-              <h4 className="text-[11px] font-semibold text-sleek-text-secondary tracking-wider uppercase select-none">To Be Uploaded ({files.length})</h4>
+              <h4 className="text-[11px] font-semibold text-pm-text-secondary tracking-wider uppercase select-none">To Be Uploaded ({files.length})</h4>
               <div className="space-y-1">
                 {files.map((f, index) => (
-                  <div key={index} className="flex items-center justify-between p-2 rounded-lg bg-sleek-bg border border-sleek-border text-xs">
+                  <div key={index} className="flex items-center justify-between p-2 rounded-lg bg-pm-bg border border-pm-border text-xs">
                     <div className="flex items-center gap-2 min-w-0">
-                      <FileText className="size-3.5 text-sleek-accent flex-shrink-0 animate-pulse" />
-                      <span className="truncate text-sleek-text-primary max-w-[200px]">{f.name}</span>
-                      <span className="text-[10px] text-sleek-text-secondary font-mono">({f.size})</span>
+                      <FileText className="size-3.5 text-pm-accent flex-shrink-0 animate-pulse" />
+                      <span className="truncate text-pm-text-primary max-w-[200px]">{f.name}</span>
+                      <span className="text-[10px] text-pm-text-secondary font-mono">({f.size})</span>
                     </div>
                     <button
                       onClick={(e) => { e.stopPropagation(); handleRemoveFile(index); }}
-                      className="p-1 rounded text-sleek-text-secondary hover:text-rose-400 hover:bg-sleek-border transition-colors"
-                      title="Remove file"
+                      className="p-1 rounded text-pm-text-secondary hover:text-rose-400 hover:bg-pm-border transition-colors"
+                      disabled={saving} title="Remove file"
                     >
                       <Trash2 className="size-3.5" />
                     </button>
@@ -196,23 +219,23 @@ export function CreateProjectModal({ isOpen, onClose, onCreate }: CreateProjectM
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-sleek-border bg-sleek-sidebar/40">
-          <button 
+        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-pm-border bg-pm-sidebar/40">
+          <button
             type="button"
-            onClick={onClose}
-            className="px-4 py-2 hover:bg-sleek-border text-sleek-text-secondary hover:text-sleek-text-primary rounded-lg text-xs font-medium transition-colors cursor-pointer"
+            disabled={saving} onClick={onClose}
+            className="px-4 py-2 hover:bg-pm-border text-pm-text-secondary hover:text-pm-text-primary rounded-lg text-xs font-medium transition-colors cursor-pointer"
           >
             Cancel
           </button>
-          <button 
+          <button
             type="button"
-            onClick={handleCreate}
-            className="px-4 py-2 bg-sleek-accent hover:bg-sleek-accent-hover active:scale-95 text-black rounded-lg text-xs font-bold transition-all shadow-md shadow-black cursor-pointer"
+            disabled={saving} onClick={handleCreate}
+            className="px-4 py-2 bg-pm-accent hover:bg-pm-accent-hover active:scale-95 text-black rounded-lg text-xs font-bold transition-all shadow-md shadow-black cursor-pointer"
           >
-            Create Project
+            {saving ? "Creating workspace…" : "Create Project"}
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
