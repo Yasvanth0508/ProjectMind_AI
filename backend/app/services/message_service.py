@@ -5,21 +5,32 @@ from app.db.supabase_client import Workspace
 
 FIELDS = ("id,chat_id,role,content,status,turn_id,created_at,"
           "pm_message_sources(citation,chunk_id,pm_document_chunks("
-          "page_number,pm_documents(id,filename,byte_size)))")
+          "content,page_number,pm_documents(id,filename,byte_size)))")
 
 
 def format_message(row):
-    sources = []
-    for link in row.pop("pm_message_sources", []):
+    passages = {}
+    links = row.pop("pm_message_sources", [])
+    for link in sorted(links, key=lambda item: item["citation"] or 0):
         chunk = link.get("pm_document_chunks") or {}
         doc = chunk.get("pm_documents")
         if doc and doc.get("byte_size") and chunk.get("page_number"):
-            sources.append({
+            excerpt = (chunk.get("content") or "").strip()
+            key = " ".join(excerpt.casefold().split()) or link["chunk_id"]
+            if key in passages:
+                existing = passages[key]
+                if link["citation"] != existing["citation"]:
+                    aliases = existing.setdefault("aliases", [])
+                    if link["citation"] not in aliases:
+                        aliases.append(link["citation"])
+                continue
+            passages[key] = {
+                "excerpt": excerpt,
                 "document_id": doc["id"], "filename": doc["filename"],
                 "page": chunk["page_number"], "chunk_id": link["chunk_id"],
                 "citation": link["citation"],
-            })
-    return {**row, "sources": sorted(sources, key=lambda s: s["citation"] or 0)}
+            }
+    return {**row, "sources": list(passages.values())}
 
 
 def get_chat_messages(ws: Workspace, chat_id):
@@ -29,7 +40,8 @@ def get_chat_messages(ws: Workspace, chat_id):
 
 
 def save_turn(ws, request, answer, chunks, status="complete"):
-    cited = {int(n) for n in re.findall(r"\[(\d{1,4})\]", answer)}
+    groups = re.findall(r"\[(\d{1,4}(?:\s*,\s*\d{1,4})*)\]", answer)
+    cited = {int(n) for group in groups for n in group.split(",")}
     links = [{"citation": i, "chunk_id": row["id"]}
              for i, row in enumerate(chunks, 1) if i in cited]
     try:

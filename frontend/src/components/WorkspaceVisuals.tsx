@@ -141,10 +141,11 @@ export function StreamingText({content, streaming}: {content:string; streaming?:
 }
 
 export function CitationChip({source, index, onClick}: {source:Source; index:number; onClick:()=>void}) {
+  const label = [source.citation, ...(source.aliases ?? [])].join(', ');
   return <motion.button className="cite" initial={{scale:.8,y:10,opacity:0}} animate={{scale:1,y:0,opacity:1}}
     transition={{duration:.4,delay:index*.08,ease:back}} onClick={onClick}
-    aria-label={`[${source.citation}] ${source.filename} · Page ${source.page}`}>
-    <span className="n">{source.citation}</span>{source.filename} · p. {source.page}
+    aria-label={`[${label}] ${source.filename} · Page ${source.page}`}>
+    <span className="n" style={{width:'auto',minWidth:18,paddingInline:4}}>{label}</span>{source.filename} · p. {source.page}
   </motion.button>;
 }
 

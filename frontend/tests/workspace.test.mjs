@@ -26,7 +26,7 @@ test('workspace recovery and confirmed operations', async t => {
   const waiting = new Promise(resolve => { releaseReply = resolve; });
   let turn;
   let saved = [];
-  const source = { chunk_id: 'k', document_id: 'd', page: 2, citation: 1, filename: 'library.pdf' };
+  const source = { chunk_id: 'k', excerpt: 'The measured value was 42.', document_id: 'd', page: 2, citation: 1, filename: 'library.pdf' };
   let documents = [{ id: 'd', filename: 'library.pdf', byte_size: 100, created_at: '2026-12-22', status: 'failed' }];
   let project;
   let chat = { id: 'c', title: 'Welcome Workspace Chat' };
@@ -204,6 +204,9 @@ test('workspace recovery and confirmed operations', async t => {
   await editor.waitFor({ state: 'hidden' });
   await page.reload();
   await click('[1] library.pdf · Page 2');
+  await page.getByText(source.excerpt, {exact:true}).waitFor();
+  assert.equal(await page.locator('iframe[title="Cited page"]').count(), 0);
+  await click('Open original PDF');
   assert.match(await page.locator('iframe[title="Cited page"]').getAttribute('src'), /#page=2$/);
   await click('Close source');
   await click('Documents');

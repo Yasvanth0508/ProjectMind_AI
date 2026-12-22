@@ -10,6 +10,9 @@ from app.services import retrieval_service as retrieval
 from app.services.llm_service import NO_EVIDENCE, generation_args
 
 
+from app.services.message_service import format_message
+
+
 class RetrievalTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
@@ -21,6 +24,18 @@ class RetrievalTests(unittest.TestCase):
         self.body = {"question": "What is the limit?", "project_id": "p", "chat_id": "c"}
         self.history = [{"role": "user", "content": "Describe pump A"}]
         self.ws.db.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = []
+
+    def test_cited_passages(self):
+        def link(number, text):
+            return {"citation": number, "chunk_id": str(number), "pm_document_chunks": {
+                "content": text, "page_number": 2,
+                "pm_documents": {"id": "d", "filename": "test.pdf", "byte_size": 100},
+            }}
+        result = format_message({"pm_message_sources": [
+            link(3, "LIMIT  42"), link(1, "Limit 42"), link(2, "Limit 43"),
+        ]})
+        self.assertEqual([s["excerpt"] for s in result["sources"]], ["Limit 42", "Limit 43"])
+        self.assertEqual(result["sources"][0]["aliases"], [3])
 
     def test_filter_and_rank(self):
         rows = [

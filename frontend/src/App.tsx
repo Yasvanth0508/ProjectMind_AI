@@ -4,7 +4,7 @@ import { LibraryContext, DashboardHome, HeroBackground, ModeRail, ThinkingIndica
 import type { LibraryItem } from './api/uploadApi';
 import React, { useEffect, useRef, useState } from 'react';
 import { Folder, MessageSquare, PlusCircle, Trash2, X } from 'lucide-react';
-import { Project, Chat, Message } from './types';
+import { Project, Chat, Message, Source } from './types';
 import { errorMessage, jsonRequest } from './api/client';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -33,11 +33,14 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const retry = useRef<{ chatId: string; question: string; turnId: string } | null>(null);
+  const [evidence, setEvidence] = useState<Source | null>(null);
   const [citation, setCitation] = useState('');
   const viewer = useRef<HTMLDialogElement>(null);
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => {
-    if (citation) viewer.current?.showModal();
+    if (evidence) viewer.current?.showModal();
+  }, [evidence]);
+  useEffect(() => {
     return () => {
       if (citation) URL.revokeObjectURL(citation.split('#')[0]);
     };
@@ -427,14 +430,7 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
                   <ChatMessage message={message} streaming={isTyping && streamChat === activeChatId && message === activeChat.messages.at(-1)} />
                   {!!message.sources?.length && <div className="cites">{message.sources.map((source, i) => (
                     <CitationChip key={source.chunk_id} source={source} index={i}
-                      onClick={async () => {
-                        try {
-                          const url = await originalPDF(source.document_id);
-                          setCitation(`${url}#page=${source.page}`);
-                        } catch {
-                          setToast({ type: 'error', message: 'Source unavailable or deleted.' });
-                        }
-                      }} />
+                      onClick={() => setEvidence(source)} />
                   ))}</div>}
                   {message.status === 'interrupted' && message.role === 'assistant' && (
                     <button disabled={isTyping} className="text-sm text-amber-300" onClick={() => {
@@ -476,10 +472,32 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
           {streamChat !== activeChatId ? <span>Generating in another chat</span> : !thinking && <WritingBadge />}
           <button className="pm-stop" onClick={() => abort.current?.abort()}><i aria-hidden="true" />Stop generation</button>
         </div>}
-        {citation && <dialog ref={viewer} className="m-auto rounded-xl bg-white p-3 text-pm-text-primary backdrop:bg-black/70"
-          onCancel={() => setCitation('')}>
-          <button className="mb-2" onClick={() => setCitation('')}>Close source</button>
-          <iframe title="Cited page" className="w-[80vw] h-[78vh]" src={citation} />
+        {evidence && <dialog ref={viewer} aria-label="Supporting evidence"
+          className="m-auto rounded-3xl bg-white p-6 text-pm-text-primary shadow-xl backdrop:bg-black/35"
+          onClose={() => { setCitation(''); setEvidence(null); }}>
+          <div className="flex items-center justify-between gap-4 mb-4">
+            <h2 className="font-bold">Supporting evidence</h2>
+            <button aria-label="Close source" onClick={() => viewer.current?.close()}><X size={18} /></button>
+          </div>
+          <p className="text-sm font-semibold text-blue-600 break-all">{evidence.filename} · Page {evidence.page}</p>
+          {citation ? <iframe title="Cited page" className="mt-4 w-[80vw] h-[68vh]" src={citation} /> :
+            <blockquote className="my-4 max-h-[50vh] w-[min(520px,72vw)] overflow-auto rounded-xl bg-slate-50 p-4 whitespace-pre-wrap break-words select-text leading-relaxed">
+              {evidence.excerpt || 'This passage is unavailable. Open the cited page to verify the answer.'}
+            </blockquote>}
+          <button className="pm-btn pm-btn-primary mt-2" onClick={async event => {
+            if (citation) return setCitation('');
+            const button = event.currentTarget;
+            button.disabled = true;
+            try {
+              const url = await originalPDF(evidence.document_id);
+              if (!button.isConnected) URL.revokeObjectURL(url);
+              else setCitation(`${url}#page=${evidence.page}`);
+            } catch {
+              button.textContent = 'PDF unavailable · Retry';
+            } finally {
+              button.disabled = false;
+            }
+          }}>{citation ? 'Back to passage' : 'Open original PDF'}</button>
         </dialog>}
         </div>
         {/* 5. Sticky Bottom Chat Input panel bar */}

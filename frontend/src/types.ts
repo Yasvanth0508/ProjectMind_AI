@@ -11,6 +11,8 @@ export interface Source {
   filename: string;
   page: number;
   citation: number;
+  aliases?: number[];
+  excerpt?: string;
   chunk_id: string;
 }
 

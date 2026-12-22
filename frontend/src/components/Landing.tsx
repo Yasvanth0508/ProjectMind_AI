@@ -48,7 +48,7 @@ const privacy = [
 const faqs = [
   ['Which files can I upload?', 'Text-based PDFs up to 10 MB each. Scanned or image-only pages are not read yet.'],
   ['Does it use the internet?', 'No. Answers come only from the PDFs in the current project. If they do not contain the answer, ProjectMind says so.'],
-  ['How do I check an answer?', 'Click a numbered citation to open the original PDF at the cited page.'],
+  ['How do I check an answer?', 'Click a citation to read the supporting passage. Choose Open original PDF to check the page in context.'],
   ['Can other people see my documents?', 'No. Each workspace belongs to one account and is protected by database policies.'],
   ['What happens when I delete a PDF?', 'The file, its passages and its embeddings are removed and can no longer be cited.'],
 ];
