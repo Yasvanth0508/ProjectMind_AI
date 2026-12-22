@@ -141,7 +141,7 @@ button svg, .ichip svg, .crumb svg {flex:none}
 .sect,.cards-label,.card .meta,.scard .meta {color:#6b7280}
 #main {min-width:0;display:flex;flex-direction:column;padding-bottom:36px}
 #hero, #mascotWrap {pointer-events:none}
-#mascotWrap {height:216px}
+#mascotWrap {top:-108px; height:216px}
 .pm-stars {position:absolute;inset:0;overflow:hidden}
 .pm-chat .pm-stars {max-height:180px}
 .star {animation:twinkle 2.4166s ease-in-out infinite}
@@ -157,22 +157,28 @@ button svg, .ichip svg, .crumb svg {flex:none}
   65% { scale:1.025 .975; }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .pm-flight { --reach:min(9vw,110px); animation:flight 4.6s ease-in-out infinite; }
-  .pm-flight.working { --reach:145px; animation-duration:2.5s; }
-  .pm-flight.reading { --reach:58px; animation-duration:4s; }
-  .pm-flight:has(.is-draggable:active) { animation-play-state:paused; }
-  .lp-crew-summary .floating { animation-duration:1.32s; animation-delay:-.6s; }
-  .lp-crew-study .floating { animation-duration:1.87s; animation-direction:reverse; }
   .pm-cloud:not(.floating,.pm-hop,.pm-live > svg) { animation:bob 2.25s ease-in-out infinite; }
 }
-@keyframes flight {
-  0%,100% { transform:translateX(calc(-1 * var(--reach))) rotate(-6deg); }
-  23% { transform:translateY(-8%) rotate(3deg); }
-  52% { transform:translate(var(--reach),-3%) rotate(7deg); }
-  79% { transform:translateY(-12%) rotate(-3deg); }
+/* Drag lives on the parent. The counter-rotating pair traces a circle
+   without turning the face upside down or easing to a stop at the poles. */
+@keyframes pm-cruise {
+  from { transform:rotate(0deg) translateX(5%) rotate(0deg); }
+  to   { transform:rotate(360deg) translateX(5%) rotate(-360deg); }
 }
-.thinking.floating {animation:think .76s ease-in-out infinite}
-@keyframes think {0%,100%{translate:0 -4px}50%{translate:0 4px}}
+@keyframes pm-bank {
+  from { rotate:-7deg; scale:.925 1.075; }
+  to   { rotate:7deg; scale:1.085 .92; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .pm-live .pm-cloud.floating {
+    transform-origin:center;
+    animation:pm-cruise 1.48s linear infinite, pm-bank  .78s ease-in-out infinite alternate;
+  }
+  .pm-live .pm-cloud.thinking { animation-duration:1.48s, .47s; }
+  .pm-live .pm-cloud.happy { animation-duration:1.48s, .7s; }
+  .lp-crew-summary .pm-live .floating { animation-delay:-.6s, -.25s; }
+  .lp-crew-study .pm-live .floating { animation-direction:reverse, alternate-reverse; }
+}
 .thinking .pm-pupil {animation:look 1.9635s ease-in-out infinite}
 @keyframes look {0%,100%{translate:-4px -2px}50%{translate:4px -2px}}
 .crumb {flex:1; min-width:0}
@@ -229,7 +235,6 @@ dialog::backdrop {background:#0b0d124d}
 }
 @media (max-width:1279px), (max-height:850px) {
   #main {padding-bottom:18px}
-  #mascotWrap {scale:.74;top:-18px}
   #dash {width:min(780px,92%);top:235px;margin:0;translate:-50% 0}
   #greet {font-size:44px}
   #subtitle {font-size:17px}
@@ -252,7 +257,6 @@ dialog::backdrop {background:#0b0d124d}
   #topbar {padding:0 10px;gap:6px}
   .glass {padding:8px 10px}
   .crumb {font-size:13px}
-  #mascotWrap {scale:.57;top:-32px}
   #dash {top:196px}
   #greet {font-size:36px}
   .cards {overflow:auto;padding:0 0 8px}
@@ -468,20 +472,14 @@ dialog::backdrop {background:#0b0d124d}
 .lp-steps li + li { padding-left:28px; border-left:1px solid #f0f2f5; }
 .lp-step-n { position:absolute; top:28px; right:28px; font-size:13px; font-weight:700; color:#a2a8b3; }
 .lp-step-icon { color:#2f86ff; }
-.lp-steps h3, .lp-feature h3, .lp-pipeline h3, .lp-privacy h3 { font-size:16.5px; font-weight:700; }
+.lp-steps h3, .lp-feature h3, .lp-privacy h3 { font-size:16.5px; font-weight:700; }
 .lp-steps h3 { margin:18px 0 6px; }
-.lp-steps p, .lp-feature p, .lp-pipeline p, .lp-privacy p { font-size:15px; line-height:1.6; color:#6b7280; }
+.lp-steps p, .lp-feature p, .lp-privacy p { font-size:15px; line-height:1.6; color:#6b7280; }
 .lp-features { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 40px; }
 .lp-feature, .lp-privacy > div { display:flex; gap:16px; padding:24px 0; border-bottom:1px solid #f0f2f5; }
 .lp-feature:nth-child(-n+2) { border-top:1px solid #e6e8ec; }
 .lp-feature > svg, .lp-privacy svg { flex:none; color:#2f86ff; margin-top:2px; }
 .lp-feature h3, .lp-privacy h3 { margin-bottom:4px; }
-.lp-pipeline { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); border:1px solid #e6e8ec; border-radius:18px; overflow:hidden; }
-.lp-pipeline li { padding:24px 22px; background:#fafbfc; }
-.lp-pipeline li + li { border-left:1px solid #e6e8ec; }
-.lp-pipeline li:last-child { background:#eef6ff; }
-.lp-pipeline span { font-size:12px; font-weight:700; color:#2f86ff; }
-.lp-pipeline h3 { margin:10px 0 6px; }
 .lp-privacy > div:first-child { border-top:1px solid #e6e8ec; }
 .lp-faq { border-top:1px solid #e6e8ec; }
 .lp-faq-item { border-bottom:1px solid #f0f2f5; }
@@ -493,7 +491,28 @@ dialog::backdrop {background:#0b0d124d}
 .lp-final > svg { color:#2f86ff; }
 .lp-final h2 { font-size:clamp(28px,3.4vw,42px); font-weight:780; letter-spacing:-1.1px; margin-top:18px; }
 .lp-final p { font-size:16.5px; color:#6b7280; margin-top:10px; }
-.lp-footer { display:flex; flex-wrap:wrap; gap:12px 28px; align-items:center; justify-content:space-between; padding:28px var(--lp-pad); border-top:1px solid #f0f2f5; font-size:14px; color:#6b7280; }
+.lp-footer { padding:0 var(--lp-pad); background:#f4f9ff; color:#4d5c70; font-size:14px; }
+.lp-footer-grid { display:grid; grid-template-columns:2fr 1fr 1fr 1fr; gap:32px; padding:48px 0; border-top:1px solid #dce7f4; }
+.lp-footer-grid > * { display:flex; flex-direction:column; align-items:flex-start; }
+.lp-footer .lp-brand, .lp-footer h3 { color:#0b0d12; min-height:36px; display:flex; align-items:center; margin-bottom:6px; }
+.lp-footer h3 { font-weight:700; }
+.lp-footer-intro p { max-width:290px; line-height:1.65; margin-top:5px; }
+.lp-footer :is(a,button) { display:inline-flex; align-items:center; min-height:36px; transition:color .18s; }
+.lp-footer :is(a,button):hover { color:#1264ce; }
+.lp-footer-base { border-top:1px solid #dce7f4; padding:18px 0; display:flex; align-items:center; justify-content:space-between; }
+.lp-footer-base small { font-size:13px; }
+.lp-footer-base a { gap:6px; font-weight:600; }
+@media (max-width:800px) {
+  .lp-footer-grid { grid-template-columns:repeat(3,1fr); gap:24px 12px; padding:32px 0; }
+  .lp-footer-intro { grid-column:1/-1; }
+  .lp-footer-intro p { max-width:42ch; }
+  .lp-footer :is(a,button) { min-height:44px; }
+}
+@media (max-width:430px) {
+  .lp-footer-grid { grid-template-columns:1fr 1fr; }
+  .lp-footer-account { grid-column:1/-1; flex-direction:row; gap:24px; align-items:center; flex-wrap:wrap; }
+  .lp-footer-account h3 { margin:0; }
+}
 @media (max-width:960px) {
   .lp-links { display:none; }
   .lp-hero { grid-template-columns:1fr; grid-template-rows:auto 1fr; padding-top:100px; text-align:left; }
@@ -501,8 +520,6 @@ dialog::backdrop {background:#0b0d124d}
   .lp-aurora { background:linear-gradient(180deg,#fff 30%,rgba(255,255,255,0) 60%); }
   .lp-split { grid-template-columns:1fr; gap:36px; }
   .lp-split .lp-head { position:static; }
-  .lp-pipeline { grid-template-columns:1fr; }
-  .lp-pipeline li + li { border-left:0; border-top:1px solid #e6e8ec; }
 }
 @media (max-width:640px) {
   .lp-nav { gap:12px; }
@@ -528,7 +545,7 @@ dialog::backdrop {background:#0b0d124d}
 .pm-zzz text { animation:pm-zzz 2.4s ease-in-out infinite; }
 .pm-zzz text:nth-child(2) { animation-delay:.6s; }
 @keyframes pm-zzz { 0% { opacity:0; transform:translate(0,6px); } 40% { opacity:1; } 100% { opacity:0; transform:translate(6px,-10px); } }
-.pm-cloud.thinking-bob { animation:think .76s ease-in-out infinite; }
+
 
 @media (max-width:960px) {
   .lp-crew-main .pm-cloud { width:min(280px,58vw); }
@@ -547,3 +564,28 @@ dialog::backdrop {background:#0b0d124d}
 #main { padding-bottom:20px; }
 .pm-chat .pm-scroll { margin-bottom:16px; }
 @media (max-width:640px) { #input.pm-compose .ichip { display:none; } #main { padding-bottom:12px; } }
+
+/* The body, sprout and paws run independently of the pet's navigation. */
+.pm-sprout { transform-origin:100px 29px; animation:pet-sway .48s ease-in-out alternate infinite; }
+.pm-paw { transform-box:fill-box; transform-origin:center; animation:pet-paddle .54s ease-in-out alternate infinite; }
+.pm-paw:last-child { animation-delay:-.54s; }
+.pm-live:hover .pm-paw { animation-duration:.21s; }
+.pm-cloud.curious .pm-gaze { transform:translateY(6px); }
+.pm-cloud.writing .pm-gaze { animation:pet-scan .72s ease-in-out alternate infinite; }
+@keyframes pet-sway { from { rotate:-21deg } to { rotate:19deg } }
+@keyframes pet-paddle { from { transform:translateY(-9px) rotate(-22deg) } to { transform:translateY(7px) rotate(21deg) } }
+@keyframes pet-scan { from { transform:translate(-7px,4px) } to { transform:translate(7px,4px) } }
+
+.pm-flight { position:relative; }
+.pm-flight:has(.pm-sparks) .pm-live { animation:pet-spin .9s cubic-bezier(.32,.02,.14,1); }
+.pm-flight:has(.pm-sparks.left) .pm-live { animation-direction:reverse; }
+.pm-sparks { position:absolute; inset:0; pointer-events:none; }
+.pm-sparks i { position:absolute; left:50%; top:50%; color:#fff; text-shadow:0 0 10px #ffaf21; font:38px/1 sans-serif; opacity:0; animation:pet-spark 1s ease-out .15s 2; }
+.pm-sparks i:nth-child(even) { color:#ffda71; animation-delay:.4s; }
+@keyframes pet-spin { from { rotate:0deg; } to { rotate:360deg; } }
+@keyframes pet-spark {
+  0% { transform:translateY(-42px) scale(.1); }
+  40% { opacity:1; }
+  100% { transform:translateY(-164px) scale(1.2); opacity:0; }
+}
+#mascotWrap[data-action="curious"] .pm-pupil { transform:translateY(4px)!important; }

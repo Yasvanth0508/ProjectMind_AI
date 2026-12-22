@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Mood } from './Mascot';
 import { motion } from 'motion/react';
-import { ArrowRight, BookOpenCheck, ChevronDown, FileSearch, FolderKanban, Gauge, History, Lock, MessageSquareText, Quote, ShieldCheck, Upload, Zap } from 'lucide-react';
+import { ArrowRight, ArrowUp, BookOpenCheck, ChevronDown, FileSearch, FolderKanban, Gauge, History, Lock, MessageSquareText, Quote, ShieldCheck, Upload, Zap } from 'lucide-react';
 import { LiveMascot, Mascot } from './Mascot';
 
 interface LandingProps {
@@ -29,14 +29,6 @@ const features = [
   { icon: History, title: 'Follow-up memory', text: 'Each chat remembers its earlier turns.' },
   { icon: Gauge, title: 'Visible indexing', text: 'See progress per PDF and resume interrupted jobs.' },
   { icon: Lock, title: 'Private workspaces', text: 'Your files and chats are isolated to your account.' },
-];
-
-const pipeline = [
-  ['Read', 'Text is extracted page by page.'],
-  ['Split', 'Pages become overlapping passages.'],
-  ['Embed', 'Gemini turns passages into vectors.'],
-  ['Retrieve', 'pgvector finds the best matches.'],
-  ['Answer', 'Gemini writes from those passages only.'],
 ];
 
 const privacy = [
@@ -158,16 +150,6 @@ export function Landing({ onSignIn, onRegister }: LandingProps) {
       </div>
     </section>
 
-    <section className="lp-section">
-      <SectionHead eyebrow="Under the hood" title="Retrieval-augmented generation"
-        text="Your PDFs are searched on every question, and only the most relevant passages reach the model." />
-      <motion.ol className="lp-pipeline" {...rise}>
-        {pipeline.map(([title, text], index) => (
-          <li key={title}><span>0{index + 1}</span><h3>{title}</h3><p>{text}</p></li>
-        ))}
-      </motion.ol>
-    </section>
-
     <section id="privacy" className="lp-section lp-split">
       <SectionHead eyebrow="Privacy" title="Your documents stay yours" />
       <div className="lp-privacy">
@@ -194,8 +176,31 @@ export function Landing({ onSignIn, onRegister }: LandingProps) {
     </section>
 
     <footer className="lp-footer">
-      <span className="lp-brand"><Mascot size={24} />ProjectMind AI</span>
-      <span>Private, cited answers from your PDFs.</span>
+      <div className="lp-footer-grid">
+        <div className="lp-footer-intro">
+          <a className="lp-brand" href="#top"><Mascot size={36} />ProjectMind</a>
+          <p>Ask questions across your PDFs and trace each answer back to the source.</p>
+        </div>
+        <nav aria-label="Explore ProjectMind">
+          <h3>Explore</h3>
+          <a href="#how">How it works</a>
+          <a href="#features">Features</a>
+        </nav>
+        <nav aria-label="Help and privacy">
+          <h3>Resources</h3>
+          <a href="#faq">FAQ</a>
+          <a href="#privacy">Privacy</a>
+        </nav>
+        <div className="lp-footer-account">
+          <h3>Account</h3>
+          <button onClick={onSignIn}>Sign in</button>
+          <button onClick={onRegister}>Create account</button>
+        </div>
+      </div>
+      <div className="lp-footer-base">
+        <small>© {new Date().getFullYear()} ProjectMind</small>
+        <a href="#top">Back to top <ArrowUp size={15} aria-hidden="true" /></a>
+      </div>
     </footer>
   </div>;
 }

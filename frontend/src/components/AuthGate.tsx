@@ -53,7 +53,9 @@ export function AuthGate() {
         if (disposed) return;
         setSession(next);
         if (event === 'SIGNED_OUT') {
-          setLanding(false);
+          history.replaceState(null, '', '/');
+          window.scrollTo({ top: 0, behavior: 'instant' });
+          setLanding(true);
           setViaForm(false);
           setMode('login');
           setNotice('');

@@ -41,7 +41,6 @@ const mix = (a: number[], b: number[], k: number) => {
   if (crossesGreen(dh)) dh = dh > 0 ? dh - 360 : dh + 360;
   return fromHsl([(A[0] + dh * k + 360) % 360, lerp(A[1], B[1], k), lerp(A[2], B[2], k)]);
 };
-const CLOUD = [[100, 98, 60], [52, 104, 40], [148, 104, 40], [68, 62, 36], [132, 62, 36], [100, 46, 38], [62, 136, 33], [138, 136, 33], [100, 142, 42]];
 const BODY = {
   ask: ['#ffffff', '#bfe6ff', '#5db7ff', '#49aeff', '#a6daff'],
   summary: ['#fffaf0', '#ffe0a8', '#ffa93d', '#ffa63a', '#ffd79a'],
@@ -66,7 +65,7 @@ export function usePalette(mode: Mode) {
   return colors.map(c => `rgb(${c.join(',')})`);
 }
 
-export type Mood = 'idle' | 'thinking' | 'happy' | 'wink' | 'surprised' | 'sad' | 'shy' | 'sleepy';
+export type Mood = 'idle' | 'thinking' | 'happy' | 'wink' | 'surprised' | 'sad' | 'shy' | 'sleepy' | 'curious' | 'writing';
 
 interface MascotProps {
   size?: number;
@@ -87,8 +86,8 @@ function Eye({ x, mood, look }: { x: number; mood: Mood; look?: { x: number; y: 
   if (closedRest) {
     return <path d={`M${x - 12} 97 Q${x} 108 ${x + 12} 97`} fill="none" stroke={INK} strokeWidth="5.5" strokeLinecap="round" />;
   }
-  const big = mood === 'surprised';
-  const pupilShift = mood === 'thinking' ? 'translate(-3px, -5px)' : mood === 'sad' ? 'translate(0px, 3px)' : undefined;
+  const big = mood === 'surprised' || mood === 'curious';
+  const pupilShift = mood === 'thinking' ? 'translate(-2px, -5px)' : mood === 'sad' || mood === 'writing' ? 'translate(0px, 3px)' : undefined;
   return <g className="pm-eye" style={{ transformOrigin: `${x}px 98px` }}>
     <ellipse cx={x} cy="98" rx={big ? 14.5 : 13} ry={big ? 18 : 15.5} fill="#fff" />
     <g style={{ transform: pupilShift }}>
@@ -96,8 +95,9 @@ function Eye({ x, mood, look }: { x: number; mood: Mood; look?: { x: number; y: 
         transform: look ? `translate(${look.x}px, ${look.y}px)` : 'translate(var(--lx, 0px), var(--ly, 0px))',
         transition: 'transform .12s ease-out',
       }}>
-        <circle cx={x + 1} cy="100" r={big ? 7.5 : 9.5} fill={INK} />
-        <circle cx={x + 4} cy="96" r="3" fill="#fff" />
+        <circle cx={x} cy="98" r={big ? 11.5 : 10} fill={INK} />
+        <circle cx={x - 3} cy="94" r="3.6" fill="#fff" />
+        <circle cx={x + 4} cy="102" r="1.6" fill="#bfeaff" />
       </g>
     </g>
   </g>;
@@ -122,33 +122,45 @@ function Mouth({ mood }: { mood: Mood }) {
     case 'sleepy':
       return <ellipse cx="100" cy="130" rx="3.5" ry="4" fill={INK} />;
     default:
-      return null;
+      return <path d="M91 121 Q100 131 109 121" fill="none" stroke={INK} strokeWidth="4" strokeLinecap="round" />;
   }
 }
 
 export function Mascot({ size = 240, mode = 'ask', mood = 'idle', className = '', look }: MascotProps) {
   const id = useId();
   const colors = usePalette(mode);
-  // Summary keeps its signature happy face when nothing else is going on.
-  const face: Mood = mood === 'idle' && mode === 'summary' ? 'happy' : mood;
-  const blush = face === 'happy' || face === 'wink' || face === 'shy';
+  const face = mood;
+  const blush = face !== 'sad';
+  const glass = `url(#${id}-glass)`;
   return <svg aria-hidden="true" width={size} height={size * .9} viewBox="-20 -20 240 216"
     className={`pm-cloud ${face} ${className}`}
-    style={{filter: `drop-shadow(0 18px 30px color-mix(in srgb, ${colors[2]} 45%, transparent))`}}>
+    style={{filter: `drop-shadow(0 12px 14px color-mix(in srgb, ${colors[2]} 45%, transparent))`}}>
     <defs>
-      <radialGradient id={`${id}-g`} gradientUnits="userSpaceOnUse" cx="82" cy="70" r="130">
-        {[0, .42, 1].map((offset, i) => <stop key={i} offset={offset} stopColor={colors[i]} />)}
+      <radialGradient id={`${id}-glass`} cx="40%" cy="32%" r="73%">
+        <stop stopColor={colors[0]} />
+        <stop offset=".44" stopColor={colors[1]} />
+        <stop offset=".87" stopColor={colors[2]} />
+        <stop offset="1" stopColor={colors[1]} />
       </radialGradient>
-      <filter id={`${id}-soft`} x="-30%" y="-30%" width="160%" height="160%">
-        <feGaussianBlur stdDeviation="1.6" />
-      </filter>
+      <linearGradient id={`${id}-shine`} x2="0" y2="1">
+        <stop stopColor="white" stopOpacity=".85" />
+        <stop offset="1" stopColor="white" stopOpacity="0" />
+      </linearGradient>
     </defs>
-    <g fill={`url(#${id}-g)`} filter={`url(#${id}-soft)`}>
-      {CLOUD.map(([x,y,r], i) => <circle key={i} cx={x} cy={y} r={r} />)}
+    <g stroke="white" strokeOpacity=".48" strokeWidth="2" fill={glass}>
+      <path className="pm-sprout" d="M98 34 Q88 2 115 -6 C143 -14 129 17 107 19 L106 34Z" />
+      <path d="M100 16 C149 16 178 54 185 107 C192 160 153 176 100 176 S8 160 15 107 C22 54 51 16 100 16Z" />
+      <ellipse className="pm-paw" cx="22" cy="123" rx="16" ry="22" />
+      <ellipse className="pm-paw" cx="178" cy="123" rx="16" ry="22" />
     </g>
-    <ellipse cx="74" cy="58" rx="22" ry="12" fill="#fff" opacity=".55" filter={`url(#${id}-soft)`} />
+    <path d="M36 90 C36 32 120 -4 159 61 C117 34 68 53 36 90Z" fill={`url(#${id}-shine)`} />
+    <ellipse cx="63" cy="46" rx="15" ry="6" transform="rotate(-35 63 46)" fill="white" opacity=".85" />
+    <circle cx="44" cy="65" r="4" fill="white" opacity=".75" />
+    <path d="M49 152 Q100 178 151 152" fill="none" stroke="white" opacity=".28" strokeWidth="5" strokeLinecap="round" />
+    <g className="pm-gaze">
     <g key={face} className="pm-face">
       {blush && <g fill="#ff8fb1" opacity=".45"><ellipse cx="60" cy="120" rx="11" ry="6.5" /><ellipse cx="140" cy="120" rx="11" ry="6.5" /></g>}
+      {face === 'curious' && <path d="M68 73 Q78 65 89 72 M112 72 Q122 65 132 73" fill="none" stroke={INK} strokeWidth="4" strokeLinecap="round" />}
       {face === 'sad' && <g stroke={INK} strokeWidth="4" strokeLinecap="round"><path d="M68 78 L88 74" /><path d="M132 78 L112 74" /></g>}
       {face === 'thinking' && <path d="M110 74 Q121 66 132 72" fill="none" stroke={INK} strokeWidth="4" strokeLinecap="round" />}
       <Eye x={80} mood={face} look={look} />
@@ -161,8 +173,6 @@ export function Mascot({ size = 240, mode = 'ask', mood = 'idle', className = ''
         <text x="160" y="40" fontSize="18">z</text><text x="176" y="20" fontSize="24">z</text>
       </g>}
     </g>
-    <g opacity={mode === 'study' ? 1 : 0} fill="none" stroke="#1b1f3a" strokeWidth="5">
-      <circle cx="80" cy="98" r="19" /><circle cx="120" cy="98" r="19" /><path d="M99 96 Q100 92 101 96" />
     </g>
   </svg>;
 }
@@ -171,15 +181,15 @@ const IDLE_ACTIONS: Mood[] = ['wink', 'happy', 'surprised'];
 
 /**
  * Interactive mascot: eyes follow the pointer, it can be dragged (surprised while held, happy on release),
- * reacts to clicks, plays small idle actions, and falls asleep after a while without activity.
+ * reacts to clicks and keeps exploring even without input. CSS owns continuous body motion.
  * `mood` from the parent (thinking, happy after an answer, sad on errors) always takes priority over idle play.
  */
 export function LiveMascot({ size = 240, mode = 'ask', mood = 'idle', draggable = true, className = '' }: MascotProps & { draggable?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [reaction, setReaction] = useState<Mood | null>(null);
+  const [hovering, setHovering] = useState(false);
   const [held, setHeld] = useState(false);
-  const [asleep, setAsleep] = useState(false);
   const reactionTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const dragged = useRef(false);
 
@@ -214,29 +224,6 @@ export function LiveMascot({ size = 240, mode = 'ask', mood = 'idle', draggable 
     };
   }, [reduced]);
 
-  // Falls asleep after 20 s without activity and wakes up surprised.
-  useEffect(() => {
-    if (reduced || mood !== 'idle') {
-      setAsleep(false);
-      return;
-    }
-    let timer = setTimeout(() => setAsleep(true), 20000);
-    const wake = () => {
-      clearTimeout(timer);
-      setAsleep(was => {
-        if (was) react('surprised', 700);
-        return false;
-      });
-      timer = setTimeout(() => setAsleep(true), 20000);
-    };
-    const events = ['pointermove', 'keydown', 'scroll', 'pointerdown'] as const;
-    events.forEach(name => window.addEventListener(name, wake, { passive: true }));
-    return () => {
-      clearTimeout(timer);
-      events.forEach(name => window.removeEventListener(name, wake));
-    };
-  }, [mood, reduced]);
-
   // Small random idle actions: glance around, wink, smile.
   useEffect(() => {
     if (reduced || mood !== 'idle') return;
@@ -257,24 +244,24 @@ export function LiveMascot({ size = 240, mode = 'ask', mood = 'idle', draggable 
   }, [mood, reduced]);
 
   const canDrag = draggable && !reduced;
-  const busyMood = mood === 'thinking' || mood === 'sad';
-  const shown: Mood = held ? 'surprised' : (busyMood ? mood : reaction ?? (asleep ? 'sleepy' : mood));
+  const shown: Mood = held ? 'surprised' : (mood === 'idle' ? hovering ? 'curious' : reaction ?? mood : mood);
   return <motion.div ref={ref} className={`pm-live ${canDrag ? 'is-draggable' : ''} ${className}`}
     drag={canDrag} dragSnapToOrigin dragElastic={0.55} dragMomentum={false}
     dragTransition={{ bounceStiffness: 260, bounceDamping: 11 }}
-    whileDrag={{ scale: 1.1, rotate: -8 }} whileHover={canDrag ? { scale: 1.04 } : undefined} whileTap={{ scale: .94 }}
-    onDragStart={() => { dragged.current = true; setHeld(true); setAsleep(false); }}
+    onHoverStart={() => setHovering(true)} onHoverEnd={() => setHovering(false)}
+    whileDrag={{ scale: 1.1, rotate: -8 }} whileHover={reduced ? undefined : { scale: 1.1 }} whileTap={{ scale: .94 }}
+    onDragStart={() => { dragged.current = true; setHeld(true); }}
     onDragEnd={() => { setHeld(false); react('happy', 1400); }}
     onTap={() => {
       if (dragged.current) {
         dragged.current = false;
         return;
       }
-      setAsleep(false);
       react(Math.random() < .5 ? 'wink' : 'happy', 1000);
     }}
     title={canDrag ? 'Drag me or give me a poke' : undefined}>
-    <Mascot size={size} mode={mode} mood={shown} className={held ? '' : mood === 'thinking' ? 'floating thinking-bob' : 'floating'} />
+    <Mascot size={size} mode={mode} mood={shown} className="floating"
+      look={mood === 'idle' ? undefined : {x:0, y:0}} />
   </motion.div>;
 }
 

@@ -113,7 +113,7 @@ test('workspace recovery and confirmed operations', async t => {
   const click = name => page.getByRole('button', { name, exact: true }).click();
   const fill = (name, value) => page.locator(`input[name=${name}]`).fill(value);
   await page.goto(origin);
-  await click('Create account');
+  await page.locator('.lp-nav').getByRole('button', {name:'Create account'}).click();
   assert.equal(origins.size, 0);
   await fill('name', 'Alice');
   await fill('email', user.email);
@@ -123,6 +123,8 @@ test('workspace recovery and confirmed operations', async t => {
   await page.goto(`${origin}/confirm?code=confirmed`);
   await page.getByText(/Cannot reach/).waitFor();
   await click('Sign out');
+  await page.locator('.lp-hero').waitFor();
+  await page.locator('.lp-footer').getByRole('button', {name:'Sign in'}).click();
   await click('Forgot password?');
   await fill('email', user.email);
   await click('Send reset link');
@@ -133,6 +135,7 @@ test('workspace recovery and confirmed operations', async t => {
   await click('Save new password');
   await page.getByText(/Cannot reach/).waitFor();
   await click('Sign out');
+  await page.locator('.lp-nav').getByRole('button', {name:'Sign in'}).click();
   await fill('email', user.email);
   await fill('password', 'updated-password');
   await click('Sign in');
@@ -237,8 +240,12 @@ test('workspace recovery and confirmed operations', async t => {
   await page.locator('#empty-state-create-project-btn').waitFor();
   assert.equal(project, null);
   await click('Sign out');
-  await page.getByRole('heading', { name: 'Sign in' }).waitFor();
-  assert.equal(await page.getByText('Research').count(), 0);
+  await page.locator('.lp-hero').waitFor();
+  assert.equal(new URL(page.url()).pathname, '/');
+  assert.equal(new URL(page.url()).hash, '');
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  assert.equal(await page.locator('.pm-app-host').count(), 0);
+  assert.equal(await page.getByText('Research', { exact: true }).count(), 0);
   assert.equal(origins.size, 1);
   assert.ok(!origins.has('https://unused.invalid'));
 });
