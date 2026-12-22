@@ -1,67 +1,11 @@
-from app.config import settings
-from google import genai
-
-# Gemini client
-client = genai.Client(
-    api_key=settings.gemini_api_key
-)
+from app.services.llm_service import client, generation_args, NO_EVIDENCE
 
 
-def stream_rag_response(
-    question,
-    retrieved_chunks,
-    conversation_history
-):
-
-    # Empty retrieval handling
+def stream_rag_response(question, retrieved_chunks, conversation_history, empty_message=None):
     if not retrieved_chunks:
-
-        yield (
-            "I couldn't find relevant information "
-            "in the uploaded documents."
-        )
-
+        yield empty_message or NO_EVIDENCE
         return
-
-    # Build document context
-    document_context = "\n\n".join([
-        chunk["content"]
-        for chunk in retrieved_chunks
-    ])
-
-    # Build memory context
-    memory_context = "\n".join([
-        f"{msg['role']}: {msg['content']}"
-        for msg in conversation_history
-    ])
-
-    # Final prompt
-    prompt = f"""
-You are a helpful AI assistant.
-
-Use BOTH:
-1. Previous conversation
-2. Uploaded document context
-
-to answer naturally and accurately.
-
-PREVIOUS CONVERSATION:
-{memory_context}
-
-DOCUMENT CONTEXT:
-{document_context}
-
-CURRENT QUESTION:
-{question}
-"""
-
-    # Streaming response
-    response = client.models.generate_content_stream(
-        model="gemini-2.5-flash",
-        contents=prompt
-    )
-
-    for chunk in response:
-
+    args = generation_args(question, retrieved_chunks, conversation_history)
+    for chunk in client.models.generate_content_stream(**args):
         if chunk.text:
             yield chunk.text

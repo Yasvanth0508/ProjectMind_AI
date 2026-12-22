@@ -1,73 +1,49 @@
-from fastapi import APIRouter
+import json
+from itertools import chain
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-
+from app.db.supabase_client import WorkspaceDep
 from app.models.chat_model import ChatRequest
-
-from app.services.embedding_service import generate_embedding
-from app.services.retrieval_service import retrieve_similar_chunks
-from app.services.memory_service import (
-    get_recent_chat_history
-)
-from app.services.message_service import store_message
-
-from app.services.streaming_llm_service import (
-    stream_rag_response
-)
+from app.services.retrieval_service import prepare_turn
+from app.services.message_service import save_turn
+from app.services.streaming_llm_service import stream_rag_response
 
 router = APIRouter()
 
 
 @router.post("/stream-chat")
-def stream_chat(request: ChatRequest):
-
-    # Store the user message immediately
+def stream_chat(ws: WorkspaceDep, request: ChatRequest):
+    chunks, history, empty_message = prepare_turn(ws, request)
+    # Start generation before committing a successful HTTP status.
     try:
-        store_message(
-            chat_id=request.chat_id,
-            role="user",
-            content=request.question
-        )
-    except Exception as e:
-        print("Failed to store user message:", e)
+        stream = iter(stream_rag_response(request.question, chunks, history, empty_message))
+        first = next(stream)
+    except Exception as exc:
+        raise HTTPException(503, "Answer generation unavailable. Please retry.") from exc
 
-    # Generate embedding
-    question_embedding = generate_embedding(
-        request.question
-    )
+    def event(kind, **payload):
+        return json.dumps({"type": kind, **payload}) + "\n"
 
-    # Retrieve chunks
-    retrieved_chunks = retrieve_similar_chunks(
-        query_embedding=question_embedding,
-        project_id=request.project_id
-    )
-
-    # Conversation memory
-    conversation_history = get_recent_chat_history(
-        chat_id=request.chat_id
-    )
-
-    def generator_wrapper():
-        assistant_text = ""
-
-        for chunk in stream_rag_response(
-            question=request.question,
-            retrieved_chunks=retrieved_chunks,
-            conversation_history=conversation_history
-        ):
-            assistant_text += chunk
-            yield chunk
-
-        if assistant_text.strip():
+    def generate():
+        parts = []
+        try:
+            for text in chain([first], stream):
+                parts.append(text)
+                yield event("text", text=text)
+        except Exception:
             try:
-                store_message(
-                    chat_id=request.chat_id,
-                    role="assistant",
-                    content=assistant_text
-                )
-            except Exception as e:
-                print("Failed to store assistant message:", e)
+                save_turn(ws, request, "".join(parts), [], "interrupted")
+            except HTTPException:
+                pass
+            yield event("error", message="Reply interrupted. Retry this turn.")
+            return
+        try:
+            saved = save_turn(ws, request, "".join(parts), chunks)
+        except HTTPException as exc:
+            yield event("error", message=exc.detail)
+            return
+        yield event("sources", sources=saved["sources"])
+        yield event("complete", id=saved["id"], content=saved["content"])
 
-    return StreamingResponse(
-        generator_wrapper(),
-        media_type="text/plain"
-    )
+    return StreamingResponse(generate(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
