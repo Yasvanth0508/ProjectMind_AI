@@ -1,13 +1,13 @@
 import uuid
 
-from app.db.supabase_client import supabase
+from app.db.supabase_client import Workspace
 
 
-def create_chat(project_id, title):
+def create_chat(ws: Workspace, project_id, title):
 
     chat_id = str(uuid.uuid4())
 
-    response = supabase.table("chats").insert({
+    response = ws.db.table("pm_chats").insert({
         "id": chat_id,
         "project_id": project_id,
         "title": title
@@ -16,9 +16,9 @@ def create_chat(project_id, title):
     return response.data
 
 
-def update_chat_title(chat_id, title):
+def update_chat_title(ws: Workspace, chat_id, title):
 
-    response = supabase.table("chats") \
+    response = ws.db.table("pm_chats") \
         .update({"title": title}) \
         .eq("id", chat_id) \
         .execute()
@@ -26,9 +26,9 @@ def update_chat_title(chat_id, title):
     return response.data
 
 
-def get_project_chats(project_id):
+def get_project_chats(ws: Workspace, project_id):
 
-    response = supabase.table("chats") \
+    response = ws.db.table("pm_chats") \
         .select("*") \
         .eq("project_id", project_id) \
         .order("created_at", desc=True) \

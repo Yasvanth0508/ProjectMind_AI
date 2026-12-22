@@ -1,17 +1,19 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ConfigDict
 
 
-class CreateChatRequest(BaseModel):
+class ChatTitle(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=120)
+
+
+class CreateChatRequest(ChatTitle):
     project_id: str
-    title: str
 
 
-class UpdateChatTitleRequest(BaseModel):
+class UpdateChatTitleRequest(ChatTitle):
     chat_id: str
-    title: str
 
 
-class ChatResponse(BaseModel):
+class ChatResponse(ChatTitle):
     id: str
     project_id: str
-    title: str
