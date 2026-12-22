@@ -1,5 +1,5 @@
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { out, LoadingScreen } from './components/Mascot';
+import { out, LoadingScreen, Mascot } from './components/Mascot';
 import { LibraryContext, DashboardHome, HeroBackground, ModeRail, ThinkingIndicator, WritingBadge, CitationChip, SuccessSheet, useAppearance } from './components/WorkspaceVisuals';
 import type { LibraryItem } from './api/uploadApi';
 import React, { useEffect, useRef, useState } from 'react';
@@ -19,7 +19,7 @@ import { submitStreamChat } from './services/streamService';
 
 import type { User } from '@supabase/supabase-js';
 
-export default function App({ user, onLogout }: { user: User; onLogout: () => void }) {
+export default function App({ user, onLogout, onReady }: { user: User; onLogout: () => void; onReady?: () => void }) {
   const [editing, setEditing] = useState<{ project: Project; chat?: Chat } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [editError, setEditError] = useState('');
@@ -70,10 +70,10 @@ export default function App({ user, onLogout }: { user: User; onLogout: () => vo
     let current = true;
     async function load() {
       try {
-        const identity = await jsonRequest('/me');
+        // Identity check and project list are independent, so fetch them together.
+        const [identity, rows] = await Promise.all([jsonRequest('/me'), fetchProjects()]);
         if (!current) return;
         if (identity.id !== user.id) throw new Error('Session mismatch. Sign in again.');
-        const rows = await fetchProjects();
         if (!current) return;
         const list = await Promise.all(rows.map(async p => ({ ...p, chats: p.includesChats ? p.chats : await fetchChats(p.id) })));
         const [projectId, chatId] = (sessionStorage.getItem(preference) || '').split(':');
@@ -92,6 +92,10 @@ export default function App({ user, onLogout }: { user: User; onLogout: () => vo
     load();
     return () => { current = false; };
   }, [attempt, user.id, preference]);
+
+  useEffect(() => {
+    if (ready || loadError) onReady?.();
+  }, [ready, loadError, onReady]);
 
   useEffect(() => {
     if (ready) sessionStorage.setItem(preference, `${activeProjectId ?? ''}:${activeChatId ?? ''}`);
@@ -170,10 +174,33 @@ export default function App({ user, onLogout }: { user: User; onLogout: () => vo
     try {
       if (confirmDelete) {
         await removeItem(chat ? 'chats' : 'projects', chat?.id ?? project.id);
-        // Re-read remaining projects and choose a valid conversation after cascading deletes.
-        setReady(false);
-        setLoadError('');
-        setAttempt(n => n + 1);
+        // Update local state instead of reloading the whole workspace.
+        let nextProject: Project | undefined;
+        let nextChat: Chat | undefined;
+        if (chat) {
+          const remaining = project.chats.filter(c => c.id !== chat.id);
+          updateProject(project.id, p => ({ ...p, chats: p.chats.filter(c => c.id !== chat.id) }));
+          if (activeChatId === chat.id) {
+            nextProject = project;
+            nextChat = remaining[0];
+            setActiveChatId(nextChat?.id ?? null);
+          }
+        } else {
+          const remaining = projects.filter(p => p.id !== project.id);
+          setProjects(remaining);
+          if (activeProjectId === project.id) {
+            nextProject = remaining[0];
+            nextChat = nextProject?.chats[0];
+            setActiveProjectId(nextProject?.id ?? null);
+            setActiveChatId(nextChat?.id ?? null);
+          }
+        }
+        if (nextProject && nextChat && !nextChat.messages.length) {
+          const [projectId, chatId] = [nextProject.id, nextChat.id];
+          fetchMessages(chatId)
+            .then(messages => updateChat(projectId, chatId, c => ({ ...c, messages })))
+            .catch(error => setToast({ type: 'error', message: errorMessage(error) }));
+        }
       } else if (chat) {
         const saved = await updateChatTitle(chat.id, name);
         updateChat(project.id, chat.id, c => ({ ...c, title: saved.title }));
@@ -271,6 +298,7 @@ export default function App({ user, onLogout }: { user: User; onLogout: () => vo
         updateChat(activeProjectId, chatId, c => ({ ...c, messages: [...pending, { ...reply, content }] }));
       });
       retry.current = null;
+      setReaction('happy');
       updateChat(activeProjectId, chatId, c => ({ ...c, messages: [...pending, { ...reply, turnId, ...saved }] }));
     } catch (error) {
       retry.current = { chatId, question, turnId };
@@ -289,6 +317,16 @@ export default function App({ user, onLogout }: { user: User; onLogout: () => vo
   }
 
   const appearance = useAppearance();
+  // Short-lived character reaction to what just happened (answer finished, upload done, error).
+  const [reaction, setReaction] = useState<'happy' | 'sad' | null>(null);
+  useEffect(() => {
+    if (!reaction) return;
+    const timer = setTimeout(() => setReaction(null), 2600);
+    return () => clearTimeout(timer);
+  }, [reaction]);
+  useEffect(() => {
+    if (toast) setReaction(toast.type === 'error' ? 'sad' : 'happy');
+  }, [toast]);
   const [snapshot, setSnapshot] = useState<{ id: string; rows: LibraryItem[] }>();
   const rows = snapshot?.id === activeProjectId ? snapshot?.rows : undefined;
   const publish = React.useCallback((id: string, items: LibraryItem[]) => setSnapshot({id, rows: items}), []);
@@ -314,7 +352,7 @@ export default function App({ user, onLogout }: { user: User; onLogout: () => vo
     <MotionConfig reducedMotion="user">
     <LibraryContext.Provider value={{rows, publish}}>
     <div id="stage">
-    <motion.div id="win" initial={{ opacity:0, scale:.94, y:30 }} animate={{opacity:1, scale:1, y:0}} transition={{duration:1,ease:out}}>
+    <motion.div id="win" initial={{ opacity:0, scale:.985 }} animate={{opacity:1, scale:1}} transition={{duration:.3,ease:out}}>
       <div id="titlebar" aria-hidden="true">
         <i className="dot bg-[#ff5f57]" /><i className="dot bg-[#febc2e]" /><i className="dot bg-[#28c840]" />
         <span className="title">ProjectMind AI</span>
@@ -364,7 +402,7 @@ export default function App({ user, onLogout }: { user: User; onLogout: () => vo
 
       {/* 2. Primary Communication Content Area */}
       <main id="main" className={chatting ? 'pm-chat' : 'pm-home'}>
-        <HeroBackground mode={appearance.mode} chat={chatting} thinking={thinking} generating={isTyping && streamChat === activeChatId} />
+        <HeroBackground mode={appearance.mode} chat={chatting} thinking={thinking} generating={isTyping && streamChat === activeChatId} mood={reaction ?? 'idle'} />
         <AnimatePresence>{!chatting && <ModeRail {...appearance} />}</AnimatePresence>
         <TopBar
           activeProject={activeProject}
@@ -374,7 +412,7 @@ export default function App({ user, onLogout }: { user: User; onLogout: () => vo
           onToggleSidebarMobile={() => setIsSidebarMobileOpen(!isSidebarMobileOpen)}
         />
 
-        {busy && <div role="status" className="pm-busy">{busy}</div>}
+        {busy && <div role="status" className="pm-busy"><Mascot size={22} mood="thinking" />{busy}</div>}
         {/* 3. Messages List Display Area */}
         <div onScroll={event => {
           const panel = event.currentTarget;
@@ -383,7 +421,7 @@ export default function App({ user, onLogout }: { user: User; onLogout: () => vo
         }} className="pm-scroll">
           <AnimatePresence>
           {activeChat && activeChat.messages.length > 0 ? (
-            <motion.div key="chat" id="chatinner" initial={{opacity:0, y:16}} animate={{opacity:1,y:0}} transition={{delay:.5,duration:.4,ease:out}}>
+            <motion.div key="chat" id="chatinner" initial={{opacity:0, y:16}} animate={{opacity:1,y:0}} transition={{delay:.1,duration:.3,ease:out}}>
               {activeChat.messages.map((message) => (
                 <div key={message.id}>
                   <ChatMessage message={message} streaming={isTyping && streamChat === activeChatId && message === activeChat.messages.at(-1)} />

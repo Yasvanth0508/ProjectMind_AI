@@ -19,6 +19,6 @@ export async function updateChatTitle(chatId: string, title: string) {
 
 export async function fetchMessages(chatId: string): Promise<Message[]> {
   return records((await jsonRequest(`/messages/${chatId}`)).messages).map(row => ({
-    id: row.id, role: row.role, sources: row.sources, turnId: row.turn_id, status: row.status, content: row.content, timestamp: row.created_at,
+    id: row.id, role: row.role, sources: Array.isArray(row.sources) ? row.sources : [], turnId: row.turn_id, status: row.status, content: String(row.content ?? ''), timestamp: row.created_at,
   }));
 }

@@ -7,7 +7,7 @@ interface MarkdownRendererProps {
 
 export function MarkdownRenderer({ content }: MarkdownRendererProps) {
   // Simple yet highly functional custom Markdown tokenizer and renderer to avoid dependency conflicts.
-  const lines = content.split('\n');
+  const lines = String(content ?? '').split('\n');
   const elements: React.ReactNode[] = [];
 
   let i = 0;

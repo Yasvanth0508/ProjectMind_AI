@@ -1,11 +1,24 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { ArrowLeft } from 'lucide-react';
-import { LoadingScreen, Mascot } from './Mascot';
-import { Landing } from './Landing';
+import { LiveMascot, LoadingScreen } from './Mascot';
+function reloadOnMissingChunk<T>(load: () => Promise<T>) {
+  return () => load().catch(error => {
+    if (!sessionStorage.getItem('pm-chunk-reload')) {
+      sessionStorage.setItem('pm-chunk-reload', '1');
+      location.reload();
+      return new Promise<T>(() => {});
+    }
+    throw error;
+  });
+}
+const Landing = lazy(reloadOnMissingChunk(() => import('./Landing').then(module => ({ default: module.Landing }))));
+const loadApp = reloadOnMissingChunk(() => import('../App'));
+// Background warm-up while the user types; a failure here must never reload the page.
+const prefetchApp = () => import('../App').catch(() => undefined);
 import { auth, initialize } from '../auth';
 import { errorMessage } from '../api/client';
-const App = lazy(() => import('../App'));
+const App = lazy(loadApp);
 
 // Email links (confirmation, password reset) skip the landing page.
 const arrivedFromLink = /^\/(confirm|reset-password)/.test(location.pathname) || new URLSearchParams(location.search).has('code');
@@ -20,6 +33,13 @@ export function AuthGate() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [landing, setLanding] = useState(!arrivedFromLink);
+  // The workspace mounts hidden and is revealed only once it has loaded (or reported an error),
+  // so signing in never flashes a blank or half-loaded page.
+  const [appReady, setAppReady] = useState(false);
+  const [viaForm, setViaForm] = useState(false);
+  const [shy, setShy] = useState(false);
+  const userId = session?.user.id;
+  useEffect(() => { setAppReady(false); }, [userId]);
 
   useEffect(() => {
     let disposed = false;
@@ -34,6 +54,7 @@ export function AuthGate() {
         setSession(next);
         if (event === 'SIGNED_OUT') {
           setLanding(false);
+          setViaForm(false);
           setMode('login');
           setNotice('');
           setError('');
@@ -57,6 +78,10 @@ export function AuthGate() {
     const { error } = await auth.signOut({ scope: 'local' });
     if (error) setError(error.message);
   }
+
+  useEffect(() => {
+    if (session === null && !landing) void prefetchApp();
+  }, [session, landing]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -88,8 +113,12 @@ export function AuthGate() {
         if (error) throw error;
         setMode('login');
       } else {
+        setViaForm(true);
         const { error } = await auth.signInWithPassword({ email, password });
-        if (error) throw error;
+        if (error) {
+          setViaForm(false);
+          throw error;
+        }
       }
       form.reset();
     } catch (err) {
@@ -99,50 +128,59 @@ export function AuthGate() {
     }
   }
 
-  if (session && mode !== 'reset') return (
+  if (session === undefined) return <LoadingScreen message="Restoring session…" />;
+  const showApp = !!session && mode !== 'reset';
+  if (!showApp && landing && mode !== 'reset') return <Suspense fallback={<LoadingScreen message="Loading…" />}>
+    <Landing onSignIn={() => { setLanding(false); switchTo('login'); }} onRegister={() => { setLanding(false); switchTo('register'); }} />
+  </Suspense>;
+  if (showApp) return (
     <>
       {error && <div role="alert" className="fixed top-2 right-2 z-[100] bg-rose-50 border border-rose-200 rounded-xl p-3 text-rose-800">{error}</div>}
-      <Suspense fallback={<LoadingScreen message="Loading workspace…" />}>
-        <App key={session.user.id} user={session.user} onLogout={signOut} />
-      </Suspense>
+      <div className={`pm-app-host ${appReady ? '' : 'is-pending'}`} aria-hidden={appReady ? undefined : true}>
+        <Suspense fallback={null}>
+          <App key={session.user.id} user={session.user} onLogout={signOut} onReady={() => setAppReady(true)} />
+        </Suspense>
+      </div>
+      {!appReady && (viaForm ? renderAuth(true) : <LoadingScreen message="Opening your workspace…" />)}
     </>
   );
-  if (session === undefined) return <LoadingScreen message="Restoring session…" />;
-  if (landing && mode !== 'reset') return <Landing
-    onSignIn={() => { setLanding(false); switchTo('login'); }}
-    onRegister={() => { setLanding(false); switchTo('register'); }} />;
+  return renderAuth(false);
 
-  const field = 'mt-2 block w-full bg-white border border-[#e6e8ec] rounded-xl px-4 py-3 text-[15px] outline-none focus:border-[#9fd0ff] focus:shadow-[0_0_0_4px_rgba(59,155,255,.12)]';
-  return (
-    <main className="pm-auth">
-      <button type="button" className="pm-auth-back" onClick={() => setLanding(true)}><ArrowLeft size={16} />Back to home</button>
-      <section className="pm-auth-card">
-        <div className="pm-auth-brand"><Mascot size={56} mood={busy ? 'thinking' : 'idle'} className="floating" /><span>ProjectMind AI</span></div>
-        <h1>{labels[mode]}</h1>
-        <p className="pm-auth-sub">{{
-          login: 'Welcome back. Sign in to open your workspace.',
-          register: 'Create a free account to start asking your PDFs questions.',
-          forgot: 'Enter your email and we will send you a reset link.',
-          reset: 'Choose a new password for your account.',
-        }[mode]}</p>
-        {notice && <p role="status" className="pm-auth-notice">{notice}</p>}
-        {error && <p role="alert" className="pm-auth-error">{error}</p>}
-        <form key={mode} onSubmit={submit}>
-          <fieldset disabled={busy || !auth} className="space-y-4 text-sm font-medium text-[#3b414c]">
-            {mode === 'register' && <label className="block">Display name<input className={field} name="name" required maxLength={60} autoComplete="name" /></label>}
-            {mode !== 'reset' && <label className="block">Email<input className={field} name="email" type="email" required autoComplete="email" /></label>}
-            {mode !== 'forgot' && <label className="block">Password<input className={field} name="password" type="password" required minLength={mode === 'login' ? 1 : 8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>}
-            {mode === 'reset' && <label className="block">Confirm password<input className={field} name="repeat" type="password" required autoComplete="new-password" /></label>}
-            <button className="pm-btn pm-btn-dark w-full justify-center py-3.5 text-[15px]">{busy ? 'Please wait…' : labels[mode]}</button>
-            <div className="flex justify-between text-[#1677e6] font-semibold">
-              {mode === 'login' ? <>
-                <button type="button" onClick={() => switchTo('forgot')}>Forgot password?</button>
-                <button type="button" onClick={() => switchTo('register')}>Create account</button>
-              </> : <button type="button" onClick={() => mode === 'reset' ? signOut() : switchTo('login')}>Back to sign in</button>}
-            </div>
-          </fieldset>
-        </form>
-      </section>
-    </main>
-  );
+  function renderAuth(pending: boolean) {
+    const field = 'mt-2 block w-full bg-white border border-[#e6e8ec] rounded-xl px-4 py-3 text-[15px] outline-none focus:border-[#9fd0ff] focus:shadow-[0_0_0_4px_rgba(59,155,255,.12)]';
+    return (
+      <main className="pm-auth">
+        <button type="button" className="pm-auth-back" onClick={() => setLanding(true)}><ArrowLeft size={16} />Back to home</button>
+        <section className="pm-auth-card">
+          <div className="pm-auth-brand"><LiveMascot size={64} mood={busy || pending ? 'thinking' : error ? 'sad' : notice ? 'happy' : shy ? 'shy' : 'idle'} /><span>ProjectMind AI</span></div>
+          <h1>{labels[mode]}</h1>
+          <p className="pm-auth-sub">{{
+            login: 'Welcome back. Sign in to open your workspace.',
+            register: 'Create a free account to start asking your PDFs questions.',
+            forgot: 'Enter your email and we will send you a reset link.',
+            reset: 'Choose a new password for your account.',
+          }[mode]}</p>
+          {notice && <p role="status" className="pm-auth-notice">{notice}</p>}
+          {error && <p role="alert" className="pm-auth-error">{error}</p>}
+          <form key={mode} onSubmit={submit}
+              onFocus={event => setShy(['password', 'repeat'].includes((event.target as Element).getAttribute('name') ?? ''))}
+              onBlur={() => setShy(false)}>
+            <fieldset disabled={busy || pending || !auth} className="space-y-4 text-sm font-medium text-[#3b414c]">
+              {mode === 'register' && <label className="block">Display name<input className={field} name="name" required maxLength={60} autoComplete="name" /></label>}
+              {mode !== 'reset' && <label className="block">Email<input className={field} name="email" type="email" required autoComplete="email" /></label>}
+              {mode !== 'forgot' && <label className="block">Password<input className={field} name="password" type="password" required minLength={mode === 'login' ? 1 : 8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>}
+              {mode === 'reset' && <label className="block">Confirm password<input className={field} name="repeat" type="password" required autoComplete="new-password" /></label>}
+              <button className="pm-btn pm-btn-dark w-full justify-center py-3.5 text-[15px]">{pending ? 'Opening your workspace…' : busy ? 'Please wait…' : labels[mode]}</button>
+              <div className="flex justify-between text-[#1677e6] font-semibold">
+                {mode === 'login' ? <>
+                  <button type="button" onClick={() => switchTo('forgot')}>Forgot password?</button>
+                  <button type="button" onClick={() => switchTo('register')}>Create account</button>
+                </> : <button type="button" onClick={() => mode === 'reset' ? signOut() : switchTo('login')}>Back to sign in</button>}
+              </div>
+            </fieldset>
+          </form>
+        </section>
+      </main>
+    );
+  }
 }

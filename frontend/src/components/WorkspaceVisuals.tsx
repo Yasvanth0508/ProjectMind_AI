@@ -20,7 +20,7 @@ export function useAppearance() {
   return { mode, setMode };
 }
 
-const stars = Array.from({ length: 34 }, (_, i) => {
+const stars = Array.from({ length: 18 }, (_, i) => {
   const x = Math.sin(i * 91.7) * 10000;
   const y = Math.sin(i * 47.3) * 10000;
   return { left: `${(x - Math.floor(x)) * 100}%`, top: (y - Math.floor(y)) * 380 + 50,
@@ -38,7 +38,7 @@ export function HeroBackground({ mode, chat, thinking, generating = false }: {
 }) {
   const colors = usePalette(mode);
   const reduced = useReducedMotion();
-  const transition = { duration: reduced ? 0 : 1.1, ease };
+  const transition = { duration: reduced ? 0 : .6, ease };
   const patrol = generating && !reduced;
   return <>
     <motion.div id="hero" initial={false} animate={{ '--middle': chat ? '120px' : '360px', '--end': chat ? '300px' : '700px' }}
@@ -47,7 +47,7 @@ export function HeroBackground({ mode, chat, thinking, generating = false }: {
     </motion.div>
     <motion.div id="mascotWrap" className={chat ? '' : 'is-live'} initial={false}
       animate={{ y: chat ? (generating ? 14 : -30) : 118, scale: chat ? (generating ? .5 : .42) : 1 }} transition={transition}>
-      <motion.div initial={{scale:reduced ? 1 : 0}} animate={{scale:1}} transition={{delay:.6,duration:.8,ease:back}}>
+      <motion.div initial={{scale:reduced ? 1 : 0}} animate={{scale:1}} transition={{delay:.05,duration:.5,ease:back}}>
         <motion.div
           animate={patrol ? { x: [0, -150, 0, 150, 0], rotate: [0, -8, 0, 8, 0] } : { x: 0, rotate: 0 }}
           transition={patrol ? { duration: 4.2, repeat: Infinity, ease: 'easeInOut' } : { duration: .6, ease }}>
@@ -62,8 +62,8 @@ export function HeroBackground({ mode, chat, thinking, generating = false }: {
 type Appearance = ReturnType<typeof useAppearance>;
 export function ModeRail({mode,setMode}: Appearance) {
   return <motion.div id="rail" role="group" aria-label="Appearance only — does not change answers"
-    initial={{x:110}} animate={{x:0}} exit={{x:110,transition:{duration:.7,ease}}}
-    transition={{delay:2.6,duration:.6,ease:out}}>
+    initial={{x:110}} animate={{x:0}} exit={{x:110,transition:{duration:.35,ease}}}
+    transition={{delay:.25,duration:.4,ease:out}}>
     <span className="pm-theme-label">Theme</span>
     {(['ask','summary','study'] as const).map(value => <button key={value} className="ritem"
       title={`${value} appearance only`} aria-pressed={mode === value} onClick={() => setMode(value)}>
@@ -88,7 +88,7 @@ function Progress({item}: {item?: LibraryItem}) {
 export function DocumentCard({name, item, index}: {name:string; item?:LibraryItem; index:number}) {
   return <motion.button className="card" title={name} onClick={openDocuments}
     initial={{opacity:0,y:26,scale:.96}} animate={{opacity:1,y:0,scale:1}}
-    transition={{duration:.6,delay:1.5+index*.14,ease:out}}>
+    transition={{duration:.6,delay:.15+index*.06,ease:out}}>
     <span className="ftile" style={{background:['#ff5b5b','#3b9bff','#22b07d'][index]}}>PDF</span>
     <div className="name">{name}</div><Progress item={item} />
   </motion.button>;
@@ -105,11 +105,11 @@ export function DashboardHome({name,project,mode,children}: {
   const docs = rows?.map(item => ({name:item.filename,id:item.id,item})) ??
     project?.documents.map(doc => ({name:doc.name,id:doc.id,item:undefined})) ?? [];
   const count = rows?.filter(item => item.status==='ready').length;
-  return <motion.section id="dash" exit={{opacity:0,y:40,transition:{duration:1.1,ease}}}>
-    <motion.h1 id="greet" initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} transition={{duration:.6,delay:1,ease:out}}>
+  return <motion.section id="dash" exit={{opacity:0,y:24,transition:{duration:.35,ease}}}>
+    <motion.h1 id="greet" initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} transition={{duration:.4,delay:.05,ease:out}}>
       {name ? `Hi, ${name}` : 'Welcome'}
     </motion.h1>
-    <motion.div id="subtitle" initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} transition={{delay:1.2,duration:.6,ease:out}}>
+    <motion.div id="subtitle" initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} transition={{delay:.1,duration:.4,ease:out}}>
       <AnimatePresence mode="wait">
         <motion.span key={mode} initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:.275}}>
           {project ? `${count === undefined ? 'Explore your PDFs in' : `${count} PDF${count === 1 ? ' is' : 's are'} indexed in`} ${project.name}. ${mode === 'summary' ? 'What would you like to summarize?' : mode === 'study' ? 'What would you like to review?' : 'Want to pick up where you left off?'}` : 'Create your first project to start asking questions about PDFs.'}
@@ -145,7 +145,7 @@ export function StreamingText({content, streaming}: {content:string; streaming?:
 
 export function CitationChip({source, index, onClick}: {source:Source; index:number; onClick:()=>void}) {
   return <motion.button className="cite" initial={{scale:.8,y:10,opacity:0}} animate={{scale:1,y:0,opacity:1}}
-    transition={{duration:.4,delay:index*.15,ease:back}} onClick={onClick}
+    transition={{duration:.4,delay:index*.08,ease:back}} onClick={onClick}
     aria-label={`[${source.citation}] ${source.filename} · Page ${source.page}`}>
     <span className="n">{source.citation}</span>{source.filename} · p. {source.page}
   </motion.button>;
@@ -156,10 +156,10 @@ export function SuccessSheet({name, close, item}: { name:string; close:()=>void;
   return <motion.section id="sheet" role="status" initial={{y:'105%'}} animate={{y:0}} transition={{duration:.75,ease:out}}>
     <Stars /><div className="grab" />
     <motion.div id="sheetMascot" initial={{y:-260}} animate={{y:[-260,300,300,92],scale:[1,1,1,.78]}}
-      transition={{delay:.7,duration:1.7,times:[0,.47,.65,1],ease:[back,out,ease]}}>
+      transition={{delay:.3,duration:1.2,times:[0,.47,.65,1],ease:[back,out,ease]}}>
       <Mascot size={230} mood="happy" className="floating" />
     </motion.div>
-    <motion.div id="sheetContent" initial={{opacity:0,y:20}} animate={{opacity:1,y:0}} transition={{delay:reduced?0:2,duration:.45,ease:out}}>
+    <motion.div id="sheetContent" initial={{opacity:0,y:20}} animate={{opacity:1,y:0}} transition={{delay:reduced?0:1.2,duration:.45,ease:out}}>
       <div className="check"><Check size={21} color="#2f86ff" /></div>
       <h2 className="stitle">PDF uploaded!</h2>
       <p className="ssub">Open Documents to check indexing progress.</p>

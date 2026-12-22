@@ -1,3 +1,6 @@
+import base64
+import json
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -5,11 +8,20 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from supabase_auth.errors import AuthApiError
 from app.main import app
+from app import auth as auth_module
 
 
 class AuthTests(unittest.TestCase):
     client = TestClient(app)
     headers = {"Authorization": "Bearer test-token"}
+
+    def setUp(self):
+        auth_module._verified.clear()
+
+    @staticmethod
+    def jwt(exp):
+        body = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode().rstrip("=")
+        return f"header.{body}.signature"
 
     def test_private_routes(self):
         self.assertEqual(self.client.get("/health").status_code, 200)
@@ -70,3 +82,15 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertIn("Supabase workspace setup", response.json()["detail"])
         self.assertIn("access-control-allow-origin", response.headers)
+
+    @patch("app.auth.supabase")
+    def test_verification_is_cached_until_expiry(self, provider):
+        provider.auth.get_user.return_value = SimpleNamespace(user=SimpleNamespace(id="alice", email="a@example.com"))
+        live = {"Authorization": f"Bearer {self.jwt(time.time() + 3600)}"}
+        for _ in range(3):
+            self.assertEqual(self.client.get("/me", headers=live).status_code, 200)
+        self.assertEqual(provider.auth.get_user.call_count, 1)
+        expiring = {"Authorization": f"Bearer {self.jwt(time.time() + 2)}"}
+        for _ in range(2):
+            self.client.get("/me", headers=expiring)
+        self.assertEqual(provider.auth.get_user.call_count, 3)

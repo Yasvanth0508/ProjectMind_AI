@@ -39,7 +39,7 @@ export function ChatInput({ onSendMessage, onUpload, projectName, followUp, disa
   };
 
   const {rows} = React.useContext(LibraryContext);
-  return <motion.div id="input" initial={{opacity:0,y:30}} animate={{opacity:1,y:0}} transition={{duration:.7,delay:1.2,ease:out}}>
+  return <motion.div id="input" initial={{opacity:0,y:30}} animate={{opacity:1,y:0}} transition={{duration:.35,delay:.1,ease:out}}>
     <textarea id="inputText" aria-label="Ask about your project PDFs" maxLength={4000} rows={1}
       ref={textareaRef} value={text} onChange={e => setText(e.target.value)} onKeyDown={handleKeyDown}
       disabled={disabled} placeholder={disabled ? 'Please wait…' : followUp ? 'Ask a follow-up…' : 'Ask ProjectMind anything about your PDFs…'} />

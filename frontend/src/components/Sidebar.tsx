@@ -110,7 +110,7 @@ export function Sidebar({
           const isExpanded = !!query || !!expandedProjects[proj.id];
 
           return (
-            <div key={proj.id} className="pm-entry" style={{animationDelay:`${.5+index*.06}s`}}>
+            <div key={proj.id} className="pm-entry" style={{animationDelay:`${index*.03}s`}}>
               {/* Project Entry Node */}
               <div className={`item proj ${isProjectActive ? 'is-current' : ''}`}>
                 <button hidden={!!query} aria-label={`Toggle chats for ${proj.name}`} aria-expanded={isExpanded}

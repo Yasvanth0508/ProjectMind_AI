@@ -96,7 +96,7 @@ export function Mascot({ size = 240, mode = 'ask', mood = 'idle', className = ''
     {[80,120].map(x => <g key={x}>
       <g className="pm-eye" style={{ transformOrigin: `${x}px 98px` }} opacity={happy ? 0 : 1}>
         <ellipse cx={x} cy="98" rx="13" ry="15.5" fill="#fff" />
-        <g className="pm-pupil" style={look ? { transform: `translate(${look.x}px, ${look.y}px)`, transition: 'transform .12s ease-out' } : undefined}>
+        <g className="pm-pupil" style={{ transform: look ? `translate(${look.x}px, ${look.y}px)` : 'translate(var(--lx, 0px), var(--ly, 0px))', transition: 'transform .12s ease-out' }}>
           <circle cx={x+1} cy="100" r="9.5" fill="#0b0d12" />
           <circle cx={x+4} cy="96" r="3" fill="#fff" />
         </g>
@@ -113,7 +113,6 @@ export function Mascot({ size = 240, mode = 'ask', mood = 'idle', className = ''
 export function LiveMascot({ size = 240, mode = 'ask', mood = 'idle', draggable = true, className = '' }: MascotProps & { draggable?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
-  const [look, setLook] = useState({ x: 0, y: 0 });
   const [held, setHeld] = useState(false);
   const [cheer, setCheer] = useState(false);
   useEffect(() => {
@@ -128,7 +127,9 @@ export function LiveMascot({ size = 240, mode = 'ask', mood = 'idle', draggable 
         const dy = event.clientY - (box.top + box.height / 2);
         const distance = Math.hypot(dx, dy) || 1;
         const reach = Math.min(1, distance / 260);
-        setLook({ x: dx / distance * 5 * reach, y: dy / distance * 4 * reach });
+        // Write CSS variables directly so pointer movement never re-renders React.
+        ref.current?.style.setProperty('--lx', `${(dx / distance * 5 * reach).toFixed(2)}px`);
+        ref.current?.style.setProperty('--ly', `${(dy / distance * 4 * reach).toFixed(2)}px`);
       });
     };
     window.addEventListener('pointermove', move);
@@ -149,7 +150,7 @@ export function LiveMascot({ size = 240, mode = 'ask', mood = 'idle', draggable 
     whileDrag={{ scale: 1.1, rotate: -8 }} whileHover={canDrag ? { scale: 1.04 } : undefined}
     onDragStart={() => setHeld(true)} onDragEnd={() => { setHeld(false); setCheer(true); }}
     title={canDrag ? 'Drag me around' : undefined}>
-    <Mascot size={size} mode={mode} mood={held || cheer ? 'happy' : mood} look={look} className={held ? '' : 'floating'} />
+    <Mascot size={size} mode={mode} mood={held || cheer ? 'happy' : mood} className={held ? '' : 'floating'} />
   </motion.div>;
 }
 
