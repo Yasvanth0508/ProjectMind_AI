@@ -1,0 +1,12 @@
+{
+  "framework": null,
+  "installCommand": "npm ci --prefix frontend",
+  "buildCommand": "VITE_API_BASE_URL=/api npm run build --prefix frontend",
+  "outputDirectory": "frontend/dist",
+  "functions": {"api/index.py": {"includeFiles": "backend/app/**", "maxDuration": 300}},
+  "rewrites": [
+    {"source": "/api/(.*)", "destination": "/api/index"},
+    {"source": "/confirm", "destination": "/index.html"},
+    {"source": "/reset-password", "destination": "/index.html"}
+  ]
+}

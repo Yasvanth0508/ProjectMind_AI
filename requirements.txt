@@ -1,0 +1,8 @@
+fastapi==0.136.3
+python-multipart
+python-dotenv
+google-genai==2.6.0
+supabase==2.30.0
+PyMuPDF==1.27.2.3
+langchain-text-splitters==0.3.8
+httpx

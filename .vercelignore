@@ -1,0 +1,15 @@
+.tools/
+.env*
+**/.env*
+**/node_modules/
+**/__pycache__/
+**/dist/
+backend/venv/
+backend/uploads/
+backend/tests/
+frontend/tests/
+promo/
+video_ref/
+Untitled project/
+supabase/
+*.md
