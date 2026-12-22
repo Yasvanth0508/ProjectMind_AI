@@ -248,4 +248,21 @@ test('workspace recovery and confirmed operations', async t => {
   assert.equal(await page.getByText('Research', { exact: true }).count(), 0);
   assert.equal(origins.size, 1);
   assert.ok(!origins.has('https://unused.invalid'));
+  let enabled = false;
+  await page.route('**/auth/v1/settings', route => route.fulfill({json:{external:{google:enabled}}}));
+  await page.locator('.lp-nav').getByRole('button', {name:'Sign in'}).click();
+  await click('Continue with Google');
+  await page.getByText(/Google sign-in is currently unavailable/).waitFor();
+  enabled = true;
+  await page.route('**/auth/v1/authorize?*', route => route.fulfill({
+    status:302, headers:{location:`${origin}/auth/callback?code=test-google-code`},
+  }));
+  const authorization = page.waitForRequest('**/auth/v1/authorize?*');
+  await click('Continue with Google');
+  const params = new URL((await authorization).url()).searchParams;
+  assert.equal(params.get('provider'), 'google');
+  assert.equal(params.get('redirect_to'), `${origin}/auth/callback`);
+  assert.ok(params.get('code_challenge'));
+  await page.locator('#empty-state-create-project-btn').waitFor();
+  assert.equal(page.url(), `${origin}/`);
 });

@@ -16,7 +16,7 @@ const Landing = lazy(reloadOnMissingChunk(() => import('./Landing').then(module 
 const loadApp = reloadOnMissingChunk(() => import('../App'));
 // Background warm-up while the user types; a failure here must never reload the page.
 const prefetchApp = () => import('../App').catch(() => undefined);
-import { auth, initialize } from '../auth';
+import { auth, googleCallback, initialize, startGoogleLogin } from '../auth';
 import { errorMessage } from '../api/client';
 const App = lazy(loadApp);
 
@@ -32,7 +32,7 @@ export function AuthGate() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [landing, setLanding] = useState(!arrivedFromLink);
+  const [landing, setLanding] = useState(!arrivedFromLink && !googleCallback);
   // The workspace mounts hidden and is revealed only once it has loaded (or reported an error),
   // so signing in never flashes a blank or half-loaded page.
   const [appReady, setAppReady] = useState(false);
@@ -84,6 +84,19 @@ export function AuthGate() {
   useEffect(() => {
     if (session === null && !landing) void prefetchApp();
   }, [session, landing]);
+
+  async function googleLogin() {
+    setBusy(true);
+    setNotice('');
+    setError('');
+    try {
+      await startGoogleLogin();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -155,19 +168,27 @@ export function AuthGate() {
         <button type="button" className="pm-auth-back" onClick={() => setLanding(true)}><ArrowLeft size={16} />Back to home</button>
         <section className="pm-auth-card">
           <div className="pm-auth-brand"><LiveMascot size={64} mood={busy || pending ? 'thinking' : error ? 'sad' : notice ? 'happy' : shy ? 'shy' : 'idle'} /><span>ProjectMind AI</span></div>
-          <h1>{labels[mode]}</h1>
-          <p className="pm-auth-sub">{{
-            login: 'Welcome back. Sign in to open your workspace.',
-            register: 'Create a free account to start asking your PDFs questions.',
-            forgot: 'Enter your email and we will send you a reset link.',
-            reset: 'Choose a new password for your account.',
-          }[mode]}</p>
+          <h1 className={mode === 'login' || mode === 'register' ? 'mb-5' : undefined}>{labels[mode]}</h1>
+          {mode === 'forgot' && <p className="pm-auth-sub">Enter your email and we will send you a reset link.</p>}
+          {mode === 'reset' && <p className="pm-auth-sub">Choose a new password for your account.</p>}
           {notice && <p role="status" className="pm-auth-notice">{notice}</p>}
           {error && <p role="alert" className="pm-auth-error">{error}</p>}
           <form key={mode} onSubmit={submit}
               onFocus={event => setShy(['password', 'repeat'].includes((event.target as Element).getAttribute('name') ?? ''))}
               onBlur={() => setShy(false)}>
             <fieldset disabled={busy || pending || !auth} className="space-y-4 text-sm font-medium text-[#3b414c]">
+              {(mode === 'login' || mode === 'register') && <>
+                <button type="button" className="pm-btn pm-btn-ghost w-full justify-center min-h-11" onClick={googleLogin}>
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18">
+                    <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.49h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.91c1.7-1.57 2.69-3.88 2.69-6.63Z" />
+                    <path fill="#34A853" d="M9 18c2.43 0 4.47-.81 5.96-2.18l-2.91-2.26c-.81.54-1.84.86-3.05.86-2.34 0-4.33-1.58-5.04-3.71H.95v2.33A9 9 0 0 0 9 18Z" />
+                    <path fill="#FBBC05" d="M3.96 10.71a5.4 5.4 0 0 1 0-3.42V4.96H.95a9 9 0 0 0 0 8.08Z" />
+                    <path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58A8.65 8.65 0 0 0 9 0 9 9 0 0 0 .95 4.96l3.01 2.33C4.67 5.16 6.66 3.58 9 3.58Z" />
+                  </svg>
+                  Continue with Google
+                </button>
+                <div className="flex items-center gap-3 text-xs text-slate-500"><hr className="flex-1 border-slate-200" />or use email<hr className="flex-1 border-slate-200" /></div>
+              </>}
               {mode === 'register' && <label className="block">Display name<input className={field} name="name" required maxLength={60} autoComplete="name" /></label>}
               {mode !== 'reset' && <label className="block">Email<input className={field} name="email" type="email" required autoComplete="email" /></label>}
               {mode !== 'forgot' && <label className="block">Password<input className={field} name="password" type="password" required minLength={mode === 'login' ? 1 : 8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>}
