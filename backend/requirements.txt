@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+python-multipart
+python-dotenv
+
+langchain==0.3.14
+langchain-text-splitters
+
+google-genai
+supabase
+
+PyMuPDF
+
+numpy
+pydantic
+requests
