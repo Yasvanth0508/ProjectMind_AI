@@ -1,7 +1,8 @@
+from typing import Literal
 from pydantic import BaseModel
 
 
 class UploadResponse(BaseModel):
-    message: str
     project_id: str
-    total_chunks: int
+    document_id: str
+    status: Literal["pending"]
