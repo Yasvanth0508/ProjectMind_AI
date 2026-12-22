@@ -19,6 +19,25 @@ interface SidebarProps {
   onAddNewChat: (projectId: string) => void;
 }
 
+function ProfileAvatar({ user, compact }: { user: User; compact?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const id = React.useId();
+  const name = String(user.user_metadata?.display_name || user.user_metadata?.full_name || user.email?.split('@')[0] || 'My account');
+  return <div className={`pm-profile ${compact ? 'mt-auto' : ''}`}
+    onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+    <button className="avatar" aria-label="Profile details" aria-expanded={open} aria-describedby={open ? id : undefined}
+      onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setOpen(false)}
+      onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
+      {name.slice(0, 1).toUpperCase()}
+    </button>
+    {open && <div id={id} role="tooltip" className="pm-profile-card">
+      <strong>{name}</strong>
+      {user.email && <span>{user.email}</span>}
+      {user.created_at && <small>Joined {new Date(user.created_at).toLocaleDateString(undefined, {month:'long', year:'numeric'})}</small>}
+    </div>}
+  </div>;
+}
+
 export function Sidebar({
   user, onLogout,
   projects,
@@ -77,9 +96,7 @@ export function Sidebar({
           ))}
           <button className="pm-icon-btn pm-tip" data-tip="New project" aria-label="New Project" onClick={onNewProjectClick}><FolderPlus size={18} /></button>
         </div>
-        <span className="avatar mt-auto" title={user.email ?? ''} aria-hidden="true">
-          {String(user.user_metadata?.display_name || user.email || '').slice(0,1).toUpperCase()}
-        </span>
+        <ProfileAvatar user={user} compact />
       </aside>
     );
   }
@@ -168,7 +185,7 @@ export function Sidebar({
         })}
       </div>
       <footer className="user">
-        <span className="avatar" aria-hidden="true">{String(user.user_metadata?.display_name || user.email || '').slice(0,1).toUpperCase()}</span>
+        <ProfileAvatar user={user} />
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold">{String(user.user_metadata?.display_name || user.email?.split('@')[0] || 'My account')}</div>
           <div className="truncate text-xs text-pm-muted">{user.email}</div>

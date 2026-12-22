@@ -1,7 +1,7 @@
 import { LibraryContext } from './WorkspaceVisuals';
 import { motion } from 'motion/react';
 import { out } from './Mascot';
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useLayoutEffect } from 'react';
 import { ArrowUp, Plus, Folder } from 'lucide-react';
 
 interface ChatInputProps {
@@ -12,21 +12,31 @@ interface ChatInputProps {
   followUp?: boolean;
 }
 
+const LINE = 24;
+const MAX_HEIGHT = LINE * 2 + 12; // two lines plus vertical padding
+
 export function ChatInput({ onSendMessage, onUpload, projectName, followUp, disabled = false }: ChatInputProps) {
   const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Auto-resize textarea height as text content wraps
-  useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 160)}px`;
-    }
-  }, [text]);
+  // Grow with the text up to two lines, then scroll; shrinks back to one line once the text is sent.
+  useLayoutEffect(() => {
+    const field = textareaRef.current;
+    if (!field) return;
+    field.style.height = '36px';
+    if (!field.value) return;
+    field.style.height = `${Math.min(field.scrollHeight, MAX_HEIGHT)}px`;
+  }, [text, sending]);
 
   const handleSend = async () => {
-    if (disabled) return;
-    if (text.trim() && await onSendMessage(text.trim())) setText('');
+    if (disabled || sending || !text.trim()) return;
+    setSending(true);
+    try {
+      if (await onSendMessage(text.trim())) setText('');
+    } finally {
+      setSending(false);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -39,16 +49,15 @@ export function ChatInput({ onSendMessage, onUpload, projectName, followUp, disa
   };
 
   const {rows} = React.useContext(LibraryContext);
-  return <motion.div id="input" initial={{opacity:0,y:30}} animate={{opacity:1,y:0}} transition={{duration:.35,delay:.1,ease:out}}>
-    <textarea id="inputText" aria-label="Ask about your project PDFs" maxLength={4000} rows={1}
-      ref={textareaRef} value={text} onChange={e => setText(e.target.value)} onKeyDown={handleKeyDown}
-      disabled={disabled} placeholder={disabled ? 'Please wait…' : followUp ? 'Ask a follow-up…' : 'Ask ProjectMind anything about your PDFs…'} />
-    {disabled && followUp && <span className="pm-placeholder">Ask a follow-up…</span>}
-    <div className="irow">
-      <button className="ibtn" onClick={onUpload} title="Upload a project PDF" disabled={disabled}><Plus size={20} /></button>
-      {projectName && <span className="ichip"><Folder size={16} /><span className="truncate">{projectName}{rows && ` · ${rows.length} PDF${rows.length===1?'':'s'}`}</span></span>}
-      <motion.button type="button" id="send" whileTap={{scale:.88}} transition={{duration:.12}} aria-label="Send message" onClick={handleSend}
-        disabled={disabled || !text.trim()}><ArrowUp color="white" size={22} /></motion.button>
+  return <motion.div id="input" className="pm-compose" initial={{opacity:0,y:30}} animate={{opacity:1,y:0}} transition={{duration:.35,delay:.1,ease:out}}>
+    <button className="ibtn" onClick={onUpload} title="Upload a project PDF" aria-label="Upload a project PDF" disabled={disabled}><Plus size={18} /></button>
+    <div className="pm-compose-field">
+      <textarea id="inputText" aria-label="Ask about your project PDFs" maxLength={4000} rows={1}
+        ref={textareaRef} value={sending ? '' : text} onChange={e => setText(e.target.value)} onKeyDown={handleKeyDown}
+        disabled={disabled || sending} placeholder={disabled ? 'Please wait…' : followUp ? 'Ask a follow-up…' : 'Ask ProjectMind anything about your PDFs…'} />
     </div>
+    {projectName && <span className="ichip" title={projectName}><Folder size={14} /><span className="truncate">{projectName}{rows && ` · ${rows.length} PDF${rows.length===1?'':'s'}`}</span></span>}
+    <motion.button type="button" id="send" whileTap={{scale:.88}} transition={{duration:.12}} aria-label="Send message" onClick={handleSend}
+      disabled={disabled || sending || !text.trim()}><ArrowUp color="white" size={20} /></motion.button>
   </motion.div>;
 }

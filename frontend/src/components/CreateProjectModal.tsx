@@ -223,14 +223,14 @@ export function CreateProjectModal({ isOpen, onClose, onCreate }: CreateProjectM
           <button
             type="button"
             disabled={saving} onClick={onClose}
-            className="px-4 py-2 hover:bg-pm-border text-pm-text-secondary hover:text-pm-text-primary rounded-lg text-xs font-medium transition-colors cursor-pointer"
+            className="pm-btn pm-btn-ghost"
           >
             Cancel
           </button>
           <button
             type="button"
             disabled={saving} onClick={handleCreate}
-            className="px-4 py-2 bg-pm-accent hover:bg-pm-accent-hover active:scale-95 text-black rounded-lg text-xs font-bold transition-all shadow-md shadow-black cursor-pointer"
+            className="pm-btn pm-btn-primary"
           >
             {saving ? "Creating workspace…" : "Create Project"}
           </button>

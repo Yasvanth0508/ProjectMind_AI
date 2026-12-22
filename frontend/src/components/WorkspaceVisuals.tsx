@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, FileText } from 'lucide-react';
-import { LiveMascot, Mascot, type Mode, back, ease, out, usePalette } from './Mascot';
+import { LiveMascot, Mascot, type Mode, type Mood, back, ease, out, usePalette } from './Mascot';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import type { LibraryItem } from '../api/uploadApi';
 import type { Project, Source } from '../types';
@@ -33,13 +33,12 @@ function Stars() {
   </div>;
 }
 
-export function HeroBackground({ mode, chat, thinking, generating = false }: {
-  mode: Mode; chat: boolean; thinking: boolean; generating?: boolean;
+export function HeroBackground({ mode, chat, thinking, generating = false, mood = 'idle' }: {
+  mode: Mode; chat: boolean; thinking: boolean; generating?: boolean; mood?: Mood;
 }) {
   const colors = usePalette(mode);
   const reduced = useReducedMotion();
   const transition = { duration: reduced ? 0 : .6, ease };
-  const patrol = generating && !reduced;
   return <>
     <motion.div id="hero" initial={false} animate={{ '--middle': chat ? '120px' : '360px', '--end': chat ? '300px' : '700px' }}
       transition={transition} style={{ background: `linear-gradient(180deg,${colors[3]} 0px,${colors[4]} var(--middle),rgba(255,255,255,0) var(--end)),#fff` }}>
@@ -48,12 +47,10 @@ export function HeroBackground({ mode, chat, thinking, generating = false }: {
     <motion.div id="mascotWrap" className={chat ? '' : 'is-live'} initial={false}
       animate={{ y: chat ? (generating ? 14 : -30) : 118, scale: chat ? (generating ? .5 : .42) : 1 }} transition={transition}>
       <motion.div initial={{scale:reduced ? 1 : 0}} animate={{scale:1}} transition={{delay:.05,duration:.5,ease:back}}>
-        <motion.div
-          animate={patrol ? { x: [0, -150, 0, 150, 0], rotate: [0, -8, 0, 8, 0] } : { x: 0, rotate: 0 }}
-          transition={patrol ? { duration: 4.2, repeat: Infinity, ease: 'easeInOut' } : { duration: .6, ease }}>
+        <div className={`pm-flight ${generating ? 'working' : chat ? 'reading' : 'exploring'}`}>
           {generating && <div className="pm-orbit" aria-hidden="true"><i /><i /><i /></div>}
-          <LiveMascot mode={mode} mood={thinking || generating ? 'thinking' : 'idle'} draggable={!chat} />
-        </motion.div>
+          <LiveMascot mode={mode} mood={thinking || generating ? 'thinking' : mood} draggable={!chat} />
+        </div>
       </motion.div>
     </motion.div>
   </>;

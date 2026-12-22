@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { Mood } from './Mascot';
 import { motion } from 'motion/react';
 import { ArrowRight, BookOpenCheck, ChevronDown, FileSearch, FolderKanban, Gauge, History, Lock, MessageSquareText, Quote, ShieldCheck, Upload, Zap } from 'lucide-react';
 import { LiveMascot, Mascot } from './Mascot';
@@ -76,6 +77,7 @@ function SectionHead({ eyebrow, title, text }: { eyebrow: string; title: string;
 }
 
 export function Landing({ onSignIn, onRegister }: LandingProps) {
+  const [excited, setExcited] = useState<Mood | null>(null);
   return <div className="lp">
     <nav className="lp-nav">
       <a className="lp-brand" href="#top"><Mascot size={30} />ProjectMind</a>
@@ -101,17 +103,30 @@ export function Landing({ onSignIn, onRegister }: LandingProps) {
           Upload your documents, ask in plain language and check every answer against the exact page it came from.
         </motion.p>
         <motion.div className="lp-hero-cta" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .5, delay: .15 }}>
-          <button className="pm-btn pm-btn-primary pm-btn-lg" onClick={onRegister}>Get started free<ArrowRight size={18} /></button>
-          <button className="pm-btn pm-btn-ghost pm-btn-lg" onClick={onSignIn}>I have an account</button>
+          <button className="pm-btn pm-btn-primary pm-btn-lg" onClick={onRegister}
+            onMouseEnter={() => setExcited('happy')} onMouseLeave={() => setExcited(null)}>Get started free<ArrowRight size={18} /></button>
+          <button className="pm-btn pm-btn-ghost pm-btn-lg" onClick={onSignIn}
+            onMouseEnter={() => setExcited('wink')} onMouseLeave={() => setExcited(null)}>I have an account</button>
         </motion.div>
       </div>
       <div className="lp-hero-art">
         <div className="lp-halo" aria-hidden="true" />
         <div className="lp-orbit-ring" aria-hidden="true"><i /><i /><i /></div>
-        <motion.div initial={{ opacity: 0, scale: .6 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: .7, ease: [0.34, 1.56, 0.64, 1] }}>
-          <LiveMascot size={540} />
+        <motion.div className="lp-crew lp-crew-main" initial={{ opacity: 0, scale: .6 }} animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: .7, ease: [0.34, 1.56, 0.64, 1] }}>
+          <LiveMascot size={460} mode="ask" mood={excited ?? 'idle'} />
         </motion.div>
-        <span className="lp-drag-hint">Drag me</span>
+        <motion.div className="lp-crew lp-crew-summary" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: .6, delay: .25 }}>
+          <LiveMascot size={170} mode="summary" mood={excited ? 'happy' : 'idle'} />
+          <span>Summary</span>
+        </motion.div>
+        <motion.div className="lp-crew lp-crew-study" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: .6, delay: .4 }}>
+          <LiveMascot size={170} mode="study" mood={excited ? 'surprised' : 'thinking'} />
+          <span>Study</span>
+        </motion.div>
+        <span className="lp-drag-hint">Drag us around or give us a poke</span>
       </div>
       <a className="lp-scroll" href="#how" aria-label="Scroll to how it works"><ChevronDown size={20} /></a>
     </header>

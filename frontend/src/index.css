@@ -130,6 +130,13 @@ button svg, .ichip svg, .crumb svg {flex:none}
 .item:hover:not(.active), .search:focus-within {background:#f0f2f5}
 .item button {color:inherit;padding-block:0}
 .search input {width:100%;min-width:0;color:#0b0d12}
+.search input:focus { outline:none; box-shadow:none; }
+.search:focus-within { background:#e7f2ff; color:#1677e6; }
+.pm-profile { position:relative; flex:none; z-index:15; }
+.pm-profile-card { position:absolute; bottom:calc(100% + 10px); left:-6px; width:min(232px,74vw); display:grid; gap:4px; padding:16px; background:white; color:#0b0d12; border:1px solid #e6e8ec; border-radius:16px; box-shadow:0 10px 36px #14285a1a; overflow-wrap:anywhere; font-size:14px; }
+.pm-profile-card::after { content:''; position:absolute; top:100%; left:0; right:0; height:12px; }
+.pm-profile-card span { font-size:13px; color:#596478; }
+.pm-profile-card small { margin-top:6px; color:#596478; }
 .search input::placeholder {color:#6b7280}
 .sect,.cards-label,.card .meta,.scard .meta {color:#6b7280}
 #main {min-width:0;display:flex;flex-direction:column;padding-bottom:36px}
@@ -141,11 +148,30 @@ button svg, .ichip svg, .crumb svg {flex:none}
 @keyframes twinkle {0%,100%{opacity:.35}50%{opacity:1}}
 .pm-cloud {overflow:visible;flex:none}
 .pm-cloud path,.pm-cloud g {transition:opacity .275s}
-.pm-eye {animation:blink 4.5s linear infinite}
+.pm-eye {animation:blink 3.1s linear infinite}
 @keyframes blink {0%,51.33%,55.33%,100%{transform:scaleY(1)}53.33%{transform:scaleY(.08)}}
-.floating {animation:bob 3.14159s ease-in-out infinite}
-@keyframes bob {0%,100%{translate:0 -7px}50%{translate:0 7px}}
-.thinking.floating {animation:think 1.047s ease-in-out infinite}
+.floating {animation:bob 1.65s ease-in-out infinite}
+@keyframes bob {
+  0%,100% { translate:-3% -5%; rotate:-4deg; }
+  48% { translate:3% 1%; rotate:4deg; }
+  65% { scale:1.025 .975; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .pm-flight { --reach:min(9vw,110px); animation:flight 4.6s ease-in-out infinite; }
+  .pm-flight.working { --reach:145px; animation-duration:2.5s; }
+  .pm-flight.reading { --reach:58px; animation-duration:4s; }
+  .pm-flight:has(.is-draggable:active) { animation-play-state:paused; }
+  .lp-crew-summary .floating { animation-duration:1.32s; animation-delay:-.6s; }
+  .lp-crew-study .floating { animation-duration:1.87s; animation-direction:reverse; }
+  .pm-cloud:not(.floating,.pm-hop,.pm-live > svg) { animation:bob 2.25s ease-in-out infinite; }
+}
+@keyframes flight {
+  0%,100% { transform:translateX(calc(-1 * var(--reach))) rotate(-6deg); }
+  23% { transform:translateY(-8%) rotate(3deg); }
+  52% { transform:translate(var(--reach),-3%) rotate(7deg); }
+  79% { transform:translateY(-12%) rotate(-3deg); }
+}
+.thinking.floating {animation:think .76s ease-in-out infinite}
 @keyframes think {0%,100%{translate:0 -4px}50%{translate:0 4px}}
 .thinking .pm-pupil {animation:look 1.9635s ease-in-out infinite}
 @keyframes look {0%,100%{translate:-4px -2px}50%{translate:4px -2px}}
@@ -168,7 +194,7 @@ button svg, .ichip svg, .crumb svg {flex:none}
 #input {position:relative;bottom:auto;left:auto;margin:0 auto;flex:none;max-width:92%}
 #input:focus-within {border-color:#9fd0ff;box-shadow:0 0 0 5px rgba(59,155,255,.12),0 18px 50px rgba(20,40,90,.1)}
 #inputText {display:block;width:100%;min-height:28px;max-height:160px;line-height:28px;resize:none;white-space:pre-wrap;outline:none;caret-color:#2f86ff}
-#inputText::placeholder {color:#a2a8b3}
+#inputText::placeholder {color:#a2a8b3;white-space:nowrap;text-overflow:ellipsis}
 .ichip {min-width:0}
 .ibtn, #send {flex:none}
 #send:enabled {background:#2f86ff}
@@ -249,9 +275,6 @@ dialog::backdrop {background:#0b0d124d}
   #topbar #new-chat-topbar-btn {display:none}
   #dash {top:min(372px,calc(100dvh - 524px))}
 }
-#input:has(.pm-placeholder) #inputText {color:transparent; height:28px!important}
-#input:has(.pm-placeholder) #inputText::placeholder {color:transparent}
-.pm-placeholder {position:absolute;top:18px;left:22px;font-size:18px;color:#a2a8b3;pointer-events:none}
 .pm-cloud:not(.floating) {filter:none!important}
 .pm-cloud.floating {will-change:translate}
 .item.proj button[aria-current=true] svg {color:#2f86ff}
@@ -261,7 +284,6 @@ dialog::backdrop {background:#0b0d124d}
 #stage #topbar .glass {flex:none}
 #stage #topbar .crumb {max-width:65%;margin-right:auto}
 #stage .pm-chat #topbar .crumb {max-width:43%}
-@media(max-width:700px){.pm-placeholder {top:10px;left:14px;font-size:16px}}
 @media(max-height:820px) {#dash {top:232px}}
 @media(max-height:670px) {#dash {top:196px}}
 
@@ -423,8 +445,15 @@ dialog::backdrop {background:#0b0d124d}
 .lp-orbit-ring i:nth-child(1) { top:-7px; left:calc(50% - 7px); }
 .lp-orbit-ring i:nth-child(2) { bottom:12%; right:4%; transform:scale(.7); }
 .lp-orbit-ring i:nth-child(3) { bottom:18%; left:2%; transform:scale(.5); }
-.lp-hero-art .pm-live { position:relative; z-index:1; }
-.lp-hero-art .pm-cloud { width:min(540px,36vw); height:auto; }
+.lp-hero-art .pm-live { position:relative; }
+.lp-hero-art .pm-cloud { height:auto; }
+.lp-crew { position:absolute; z-index:1; display:flex; flex-direction:column; align-items:center; gap:2px; }
+.lp-crew span { font-size:12px; font-weight:700; letter-spacing:.4px; color:#6b7280; }
+.lp-crew-main { position:relative; }
+.lp-crew-main .pm-cloud { width:min(460px,31vw); }
+.lp-crew-summary { left:2%; top:11%; }
+.lp-crew-study { right:2%; bottom:13%; }
+.lp-crew-summary .pm-cloud, .lp-crew-study .pm-cloud { width:min(170px,12vw); }
 .lp-drag-hint { position:absolute; bottom:calc(50% - min(310px,22vw)); font-size:12px; font-weight:600; color:#6b7280; letter-spacing:.3px; }
 .lp-scroll { position:absolute; left:50%; bottom:22px; translate:-50% 0; width:40px; height:40px; display:grid; place-items:center; border-radius:50%; border:1px solid #e6e8ec; background:#fff; color:#6b7280; animation:lp-nudge 2.4s ease-in-out infinite; }
 @keyframes lp-nudge { 0%,100% { transform:translateY(0); } 50% { transform:translateY(5px); } }
@@ -484,3 +513,37 @@ dialog::backdrop {background:#0b0d124d}
   .lp-section { padding:80px 20px; }
 }
 @media (prefers-reduced-motion:reduce) { .lp-aurora i, .lp-orbit-ring, .lp-scroll { animation:none; } }
+
+/* Workspace mounts hidden behind the sign-in screen until it has loaded. */
+.pm-app-host { transition:opacity .25s ease; }
+.pm-app-host.is-pending { position:fixed; inset:0; opacity:0; visibility:hidden; pointer-events:none; }
+
+/* Mascot expressions */
+.pm-face { animation:pm-face-in .18s ease-out; transform-box:fill-box; transform-origin:center; }
+@keyframes pm-face-in { from { opacity:.2; transform:scale(.92); } }
+.pm-thought circle { animation:pm-thought 1.6s ease-in-out infinite; }
+.pm-thought circle:nth-child(2) { animation-delay:.2s; }
+.pm-thought circle:nth-child(3) { animation-delay:.4s; }
+@keyframes pm-thought { 0%,100% { opacity:.35; } 50% { opacity:1; } }
+.pm-zzz text { animation:pm-zzz 2.4s ease-in-out infinite; }
+.pm-zzz text:nth-child(2) { animation-delay:.6s; }
+@keyframes pm-zzz { 0% { opacity:0; transform:translate(0,6px); } 40% { opacity:1; } 100% { opacity:0; transform:translate(6px,-10px); } }
+.pm-cloud.thinking-bob { animation:think .76s ease-in-out infinite; }
+
+@media (max-width:960px) {
+  .lp-crew-main .pm-cloud { width:min(280px,58vw); }
+  .lp-crew-summary .pm-cloud, .lp-crew-study .pm-cloud { width:min(110px,24vw); }
+  .lp-crew-summary { left:0; top:4%; } .lp-crew-study { right:0; bottom:8%; }
+}
+.pm-busy { display:flex; align-items:center; gap:8px; }
+
+/* Compact one-row composer: more room for answers. */
+#input.pm-compose { display:flex; align-items:flex-end; gap:8px; width:min(780px,92%); max-width:none; padding:7px 7px 7px 8px; border-radius:22px; box-shadow:0 12px 36px rgba(20,40,90,.10); }
+#input.pm-compose:focus-within { box-shadow:0 0 0 4px rgba(59,155,255,.12),0 12px 36px rgba(20,40,90,.1); }
+.pm-compose-field { position:relative; flex:1; min-width:0; }
+#input.pm-compose #inputText { height:36px; min-height:36px; max-height:60px; padding:6px 4px; font-size:16px; line-height:24px; overflow-y:auto; scrollbar-width:thin; }
+#input.pm-compose .ibtn, #input.pm-compose #send { width:36px; height:36px; }
+#input.pm-compose .ichip { align-self:center; max-width:200px; padding:5px 10px; font-size:12.5px; }
+#main { padding-bottom:20px; }
+.pm-chat .pm-scroll { margin-bottom:16px; }
+@media (max-width:640px) { #input.pm-compose .ichip { display:none; } #main { padding-bottom:12px; } }
