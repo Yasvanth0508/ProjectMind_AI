@@ -12,9 +12,22 @@ from app.services.llm_service import NO_EVIDENCE, generation_args
 
 
 from app.services.message_service import format_message
+from app.services.metrics import Run
 
 
 class RetrievalTests(unittest.TestCase):
+    def test_metrics_exclude_text_and_lexical_prior(self):
+        run = Run(Mock(chat_id='c', turn_id='t', mode='ask', question='private question'))
+        run.retrieved([{'id': 'a', 'content': 'private passage', 'similarity': .55, 'path': 'lexical'},
+                       {'id': 'b', 'content': 'other', 'similarity': .73}])
+        run.complete({'content': 'private answer [2]', 'sources': [{'chunk_id': 'b'}]})
+        self.assertNotIn('private', json.dumps(run.record))
+        first, second = run.metrics['hits']
+        self.assertIsNone(first['cosine'])
+        self.assertFalse(first['cited'])
+        self.assertEqual((second['rank'], second['cited'], second['cosine']), (2, True, .73))
+        self.assertEqual(run.record['outcome'], 'answered')
+
     def setUp(self):
         self.client = TestClient(app)
         self.ws = Mock()

@@ -46,13 +46,17 @@ _query_cache = OrderedDict()
 _cache_lock = Lock()
 
 
-def query_embedding(owner, project_id, text):
+def query_embedding(owner, project_id, text, metrics=None):
     key = (owner, project_id, MODEL, sha256(text.encode()).digest())
     with _cache_lock:
         entry = _query_cache.get(key)
         if entry and entry[0] > time.monotonic():
+            if metrics is not None:
+                metrics["cache_hit"] = True
             _query_cache.move_to_end(key)
             return entry[1]
+    if metrics is not None:
+        metrics["cache_hit"] = False
     vector = generate_embedding(text)
     if vector:
         with _cache_lock:

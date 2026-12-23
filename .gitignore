@@ -64,3 +64,6 @@ ehthumbs.db
 Thumbs.db
 
 .vercel
+
+.private/
+supabase/.temp/

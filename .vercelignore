@@ -13,3 +13,5 @@ video_ref/
 Untitled project/
 supabase/
 *.md
+
+.private/

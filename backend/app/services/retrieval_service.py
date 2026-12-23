@@ -1,5 +1,7 @@
 import re
 import logging
+from time import perf_counter
+from app.services.metrics import elapsed
 from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID
 from fastapi import HTTPException
@@ -132,7 +134,7 @@ def exact_candidates(ws, project_id, query):
     rows = (ready_chunks(ws, project_id).ilike('content', f'%{anchor}%')
             .order('chunk_index').limit(16).execute().data)
     # This is a lexical prior, not a measured cosine similarity.
-    return [candidate(row, .55) for row in rows if anchor in keywords(row['content'])]
+    return [dict(candidate(row, .55), path='lexical') for row in rows if anchor in keywords(row['content'])]
 
 
 def overview_chunks(ws: Workspace, project_id):
@@ -157,7 +159,15 @@ def has_ready_documents(ws: Workspace, project_id):
                 .eq('status', 'ready').limit(1).execute().data)
 
 
-def prepare_turn(ws: Workspace, request: ChatRequest):
+def prepare_turn(ws: Workspace, request: ChatRequest, metrics=None):
+    metrics = {} if metrics is None else metrics
+
+    def embed(text):
+        start = perf_counter()
+        vector = query_embedding(ws.owner, request.project_id, text, metrics)
+        metrics['embedding_ms'] = elapsed(start)
+        return vector
+
     ws.require_chat(request.chat_id, request.project_id)
     question = request.question
     project = request.project_id
@@ -165,14 +175,15 @@ def prepare_turn(ws: Workspace, request: ChatRequest):
     # Only the embedding worker touches Gemini. Database calls stay on the request thread.
     with ThreadPoolExecutor(max_workers=1) as worker:
         if not follow:
-            pending = worker.submit(query_embedding, ws.owner, project, question)
+            pending = worker.submit(embed, question)
         try:
             history = get_recent_chat_history(ws, request.chat_id)
         except Exception as exc:
             raise HTTPException(503, 'Chat history unavailable. Please retry.') from exc
         query = search_text(question, history)
+        metrics['follow_up'] = query != question
         if follow:
-            pending = worker.submit(query_embedding, ws.owner, project, query)
+            pending = worker.submit(embed, query)
         extra, overview = [], []
         try:
             extra = exact_candidates(ws, project, query)
@@ -184,9 +195,12 @@ def prepare_turn(ws: Workspace, request: ChatRequest):
     if not vector:
         raise HTTPException(503, 'Question embedding unavailable. Please retry.')
     try:
+        start = perf_counter()
         rows = ws.db.rpc('pm_match_documents', {
             'query_embedding': vector, 'match_count': 40, 'filter_project_id': project,
         }).execute().data
+        metrics.update(search_ms=elapsed(start), vector=len(rows), lexical=len(extra), overview=len(overview),
+                       candidates=len({r.get('id') for r in rows + extra + overview}))
         if not rows and not extra and not overview and not has_ready_documents(ws, project):
             return [], history, NO_DOCUMENTS
         ranked = select_evidence([*rows, *extra], settings.rag_min_similarity, query)
