@@ -23,7 +23,12 @@ export function MascotPlayback({ children }: { children: ReactNode }) {
   </PetPaused.Provider>;
 }
 
-export type Mode = 'ask' | 'summary' | 'study';
+export const answerModes = [
+  { id: 'ask', label: 'Ask', description: 'Get a direct answer in plain language, with just enough context.' },
+  { id: 'summary', label: 'Summary', description: 'Start with the takeaway, then skim the key points, numbers and caveats.' },
+  { id: 'study', label: 'Study', description: 'Learn step by step with a patient tutor and a question to check your understanding.' },
+] as const;
+export type Mode = typeof answerModes[number]['id'];
 export const out = (k: number) => 1 - (1 - k) ** 3;
 export const ease = (k: number) => k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
 export const back = (k: number) => 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1) ** 2;

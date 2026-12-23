@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Mood } from './Mascot';
 import { motion } from 'motion/react';
 import { ArrowRight, ArrowUp, BookOpenCheck, ChevronDown, FileSearch, FolderKanban, Gauge, History, Lock, MessageSquareText, Quote, ShieldCheck, Upload, Zap } from 'lucide-react';
-import { LiveMascot, Mascot } from './Mascot';
+import { answerModes, LiveMascot, Mascot } from './Mascot';
 
 interface LandingProps {
   onSignIn: () => void;
@@ -134,6 +134,17 @@ export function Landing({ onSignIn, onRegister }: LandingProps) {
       </ol>
     </section>
 
+    <section className="lp-section" id="modes">
+      <SectionHead eyebrow="Answer modes" title="One question, three ways to answer"
+        text="Choose a character before you ask, or switch modes beside the send button. All three use your project’s PDFs and cite the passages they rely on." />
+      <div className="lp-modes">
+        {answerModes.map(({id, label, description}) => <article key={id} className={id}>
+          <Mascot mode={id} size={68} mood={id === 'study' ? 'thinking' : id === 'summary' ? 'happy' : 'idle'} />
+          <h3>{label}</h3><p>{description}</p>
+        </article>)}
+      </div>
+    </section>
+
     <section id="features" className="lp-section lp-split">
       <SectionHead eyebrow="Features" title="Built for reading less and understanding more"
         text="ProjectMind does one job well: turning the PDFs you already have into answers you can trust." />
@@ -181,6 +192,7 @@ export function Landing({ onSignIn, onRegister }: LandingProps) {
         <nav aria-label="Explore ProjectMind">
           <h3>Explore</h3>
           <a href="#how">How it works</a>
+          <a href="#modes">Answer modes</a>
           <a href="#features">Features</a>
         </nav>
         <nav aria-label="Help and privacy">

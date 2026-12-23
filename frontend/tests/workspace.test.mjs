@@ -25,6 +25,7 @@ test('workspace recovery and confirmed operations', async t => {
   let releaseReply;
   const waiting = new Promise(resolve => { releaseReply = resolve; });
   let turn;
+  const submittedModes = [];
   let saved = [];
   const source = { chunk_id: 'k', excerpt: 'The measured value was 42.', document_id: 'd', page: 2, citation: 1, filename: 'library.pdf' };
   let documents = [{ id: 'd', filename: 'library.pdf', byte_size: 100, created_at: '2026-12-22', status: 'failed' }];
@@ -88,6 +89,7 @@ test('workspace recovery and confirmed operations', async t => {
       case 'POST /upload': return fail('Index failed');
       case 'POST /stream-chat': {
         const body = req.postDataJSON();
+        submittedModes.push(body.mode);
         if (rejectStream) {
           turn = body.turn_id;
           return fail('Generation failed');
@@ -179,6 +181,7 @@ test('workspace recovery and confirmed operations', async t => {
   await page.getByText('Index failed').waitFor();
   assert.equal(await page.getByText(/1 this session/).count(), 0);
   const draft = page.locator('textarea');
+  await click('Summary');
   await draft.fill('My question');
   await draft.press('Enter');
   await page.getByText('Generation failed').waitFor();
@@ -187,14 +190,19 @@ test('workspace recovery and confirmed operations', async t => {
   rejectStream = false;
   await draft.press('Enter');
   await page.getByText('Source data: 42', { exact: true }).waitFor();
+  assert.equal(submittedModes.at(-1), 'summary');
   secondProject = true;
   await page.reload();
   await page.getByText('Notebook', {exact: true}).waitFor();
+  const mode = page.getByRole('combobox', {name:'Answer mode'});
+  assert.equal(await mode.inputValue(), 'summary');
+  await mode.selectOption('study');
   await draft.fill('Delayed reply');
   await draft.press('Enter');
   await page.getByText('Stop generation').waitFor();
   await click('Notebook');
   await page.getByText('Generating in another chat').waitFor();
+  assert.equal(submittedModes.at(-1), 'study');
   releaseReply();
   await page.getByText('Stop generation').waitFor({state:'hidden'});
   assert.equal(await page.getByText('Only in original chat').count(), 0);

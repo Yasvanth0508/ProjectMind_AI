@@ -18,7 +18,29 @@ citation numbers and never invent sources or page numbers.
 Only if no evidence is relevant at all, reply exactly: {NO_EVIDENCE}"""
 
 
-def generation_args(question, chunks, history):
+# Only validated mode identifiers cross the API; clients cannot supply system text.
+ANSWER_STYLES = {
+    "ask": (
+        "Be a friendly, direct research partner. Lead with the answer in plain language, "
+        "then add just enough context to explain it. Prefer short conversational paragraphs."
+    ),
+    "summary": (
+        "Be an upbeat, precise editor. Lead with a one-sentence takeaway. For a multi-part "
+        "answer, follow with up to four short, cited bullets in order of importance. "
+        "Keep key figures, exceptions and disagreements. Never pad a simple answer."
+    ),
+    "study": (
+        "Be a patient tutor. Explain the key idea first, then walk through the supporting "
+        "facts in small steps. Define terms and use examples only when the excerpts support them. "
+        "For a substantive lesson, end with one short self-check question answerable from the evidence."
+    ),
+}
+
+
+def generation_args(question, chunks, history, *, mode="ask"):
+    instruction = (INSTRUCTIONS + "\nWhen evidence supports an answer, use this style unless the user "
+                   "requests a specific format. Never override the evidence or citation rules. "
+                   + ANSWER_STYLES[mode])
     payload = {
         "question": question,
         "history": [{"role": msg["role"], "content": msg["content"][:600]} for msg in history[-6:]],
@@ -30,15 +52,15 @@ def generation_args(question, chunks, history):
     return {
         "model": "gemini-2.5-flash",
         "contents": json.dumps(payload, ensure_ascii=False),
-        "config": types.GenerateContentConfig(system_instruction=INSTRUCTIONS, temperature=0.1),
+        "config": types.GenerateContentConfig(system_instruction=instruction, temperature=0.1),
     }
 
 
-def generate_rag_response(question, retrieved_chunks, conversation_history, empty_message=None):
+def generate_rag_response(question, retrieved_chunks, conversation_history, empty_message=None, *, mode="ask"):
     if not retrieved_chunks:
         return empty_message or NO_EVIDENCE
     try:
-        args = generation_args(question, retrieved_chunks, conversation_history)
+        args = generation_args(question, retrieved_chunks, conversation_history, mode=mode)
         answer = client.models.generate_content(**args).text
         if not answer or not answer.strip():
             raise ValueError("Empty model response")

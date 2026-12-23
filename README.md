@@ -14,9 +14,19 @@
 4. Select a numbered source below the answer. Compare the passage with the claim, or choose **Open original PDF** for more context.
 5. Ask a follow-up in the same chat. Use **Shift + Enter** for a new line and **Enter** to send.
 
-![Workspace with project folders, recent PDFs, chat composer and appearance controls](docs/images/workspace.webp)
+![Workspace with project folders, recent PDFs, chat composer and mode controls](docs/images/workspace.webp)
 
-**Ask, Summary and Study** change the assistant's appearance, not the retrieval model. To request a summary or a study guide, describe what you want in the prompt.
+## Answer modes
+
+Choose a mascot on the new-chat screen or use the selector beside **Send** during a conversation. Your browser remembers the selection. Switching modes affects the next reply, not earlier messages.
+
+| Character | Voice | How it answers “What did the field study find?” |
+| --- | --- | --- |
+| 🔵 Ask | Friendly research partner | Leads with the finding, then adds a short explanation. |
+| 🟠 Summary | Upbeat editor | Gives a one-sentence takeaway and up to four key points, preserving figures and caveats. |
+| 🟣 Study | Patient tutor | Explains the evidence step by step and may finish with a self-check question. |
+
+Both `POST /chat` and `POST /stream-chat` accept an optional `mode` of `ask` (default), `summary` or `study`. Each selects a [server-side system instruction](backend/app/services/llm_service.py). The model, project scope, retrieval and citation rules are shared. Study does not introduce outside facts and Summary does not search beyond the retrieved passages.
 
 ## Visual tour
 

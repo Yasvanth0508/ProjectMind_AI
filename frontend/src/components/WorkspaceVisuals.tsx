@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, FileText, ChevronRight } from 'lucide-react';
-import { LiveMascot, Mascot, type Mode, type Mood, back, ease, out, usePalette } from './Mascot';
+import { answerModes, LiveMascot, Mascot, type Mode, type Mood, back, ease, out, usePalette } from './Mascot';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import type { LibraryItem } from '../api/uploadApi';
 import type { Project, Source } from '../types';
@@ -75,14 +75,14 @@ export function HeroBackground({ mode, chat, thinking, generating = false, mood 
 
 type Appearance = ReturnType<typeof useAppearance>;
 export function ModeRail({mode,setMode}: Appearance) {
-  return <motion.div id="rail" role="group" aria-label="Appearance only — does not change answers"
+  return <motion.div id="rail" role="group" aria-label="Answer mode"
     initial={{x:110}} animate={{x:0}} exit={{x:110,transition:{duration:.35,ease}}}
     transition={{delay:.25,duration:.4,ease:out}}>
-    <span className="pm-theme-label">Theme</span>
-    {(['ask','summary','study'] as const).map(value => <button key={value} className="ritem"
-      title={`${value} appearance only`} aria-pressed={mode === value} onClick={() => setMode(value)}>
+    <span className="pm-theme-label">Mode</span>
+    {answerModes.map(({id:value,label,description}) => <button key={value} className="ritem"
+      title={description} aria-pressed={mode === value} onClick={() => setMode(value)}>
       <span className="ra"><Mascot mode={value} size={34} /></span>
-      {value[0].toUpperCase() + value.slice(1)}
+      {label}
     </button>)}
   </motion.div>;
 }

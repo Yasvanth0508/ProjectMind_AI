@@ -37,6 +37,20 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual([s["excerpt"] for s in result["sources"]], ["Limit 42", "Limit 43"])
         self.assertEqual(result["sources"][0]["aliases"], [3])
 
+    def test_answer_modes_share_evidence_but_not_style(self):
+        chunks = [{"metadata": {"page": 2}, "content": "Limit 42"}]
+        args = [generation_args("Limit?", chunks, [], mode=mode)
+                for mode in ("ask", "summary", "study")]
+        self.assertEqual(len({a["contents"] for a in args}), 1)
+        instructions = [a["config"].system_instruction for a in args]
+        self.assertEqual(len(set(instructions)), 3)
+        for instruction in instructions:
+            self.assertIn("Cite supporting excerpts", instruction)
+            self.assertIn(NO_EVIDENCE, instruction)
+        self.assertEqual(retrieval.ChatRequest(**self.body).mode, "ask")
+        for path in ("/chat", "/stream-chat"):
+            self.assertEqual(self.client.post(path, json={**self.body, "mode": "unknown"}).status_code, 422)
+
     def test_filter_and_rank(self):
         rows = [
             {"content": "unrelated", "similarity": 0.25},

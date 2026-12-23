@@ -1,13 +1,14 @@
+import type { Mode } from '../components/Mascot';
 import { request } from '../api/client';
 import { Source } from '../types';
 
 export async function submitStreamChat(question: string, projectId: string, chatId: string,
-  turnId: string, signal: AbortSignal, onText: (text: string) => void) {
+  turnId: string, mode: Mode, signal: AbortSignal, onText: (text: string) => void) {
   const response = await request('/stream-chat', {
     method: 'POST',
     signal: AbortSignal.any([signal, AbortSignal.timeout(300000)]),
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, project_id: projectId, chat_id: chatId, turn_id: turnId }),
+    body: JSON.stringify({ question, mode, project_id: projectId, chat_id: chatId, turn_id: turnId }),
   });
   if (!response.body || !response.headers.get('content-type')?.startsWith('application/x-ndjson')) {
     throw new Error('Invalid chat stream.');

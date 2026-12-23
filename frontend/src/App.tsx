@@ -299,7 +299,7 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
     setToast(null);
     updateChat(activeProjectId, chatId, c => ({ ...c, messages: pending }));
     try {
-      const saved = await submitStreamChat(question, activeProjectId, chatId, turnId, controller.signal, content => {
+      const saved = await submitStreamChat(question, activeProjectId, chatId, turnId, appearance.mode, controller.signal, content => {
         updateChat(activeProjectId, chatId, c => ({ ...c, messages: [...pending, { ...reply, content }] }));
       });
       retry.current = null;
@@ -521,7 +521,7 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
         {/* 5. Sticky Bottom Chat Input panel bar */}
         {activeChat && (
           <ChatInput
-            projectName={activeProject?.name} followUp={chatting}
+            projectName={activeProject?.name} followUp={chatting} {...appearance}
             onSendMessage={handleSendMessage}
             key={activeChat.id}
             onUpload={handleUploadPDFFromUI}

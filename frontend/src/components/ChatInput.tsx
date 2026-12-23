@@ -1,6 +1,6 @@
 import { LibraryContext } from './WorkspaceVisuals';
 import { motion } from 'motion/react';
-import { out } from './Mascot';
+import { out, answerModes, type Mode } from './Mascot';
 import React, { useState, useRef, useLayoutEffect } from 'react';
 import { ArrowUp, Plus, Folder } from 'lucide-react';
 
@@ -10,12 +10,14 @@ interface ChatInputProps {
   disabled?: boolean;
   projectName?: string;
   followUp?: boolean;
+  mode: Mode;
+  setMode: (mode: Mode) => void;
 }
 
 const LINE = 24;
 const MAX_HEIGHT = LINE * 2 + 12; // two lines plus vertical padding
 
-export function ChatInput({ onSendMessage, onUpload, projectName, followUp, disabled = false }: ChatInputProps) {
+export function ChatInput({ onSendMessage, onUpload, projectName, followUp, mode, setMode, disabled = false }: ChatInputProps) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -57,6 +59,10 @@ export function ChatInput({ onSendMessage, onUpload, projectName, followUp, disa
         disabled={disabled || sending} placeholder={disabled ? 'Please wait…' : followUp ? 'Ask a follow-up…' : 'Ask ProjectMind anything about your PDFs…'} />
     </div>
     {projectName && <span className="ichip" title={projectName}><Folder size={14} /><span className="truncate">{projectName}{rows && ` · ${rows.length} PDF${rows.length===1?'':'s'}`}</span></span>}
+    {followUp && <select aria-label="Answer mode" className={`pm-answer-mode ${mode}`} value={mode}
+      disabled={disabled || sending} onChange={event => setMode(event.target.value as Mode)}>
+      {answerModes.map(({id, label}) => <option key={id} value={id}>{label}</option>)}
+    </select>}
     <motion.button type="button" id="send" whileTap={{scale:.88}} transition={{duration:.12}} aria-label="Send message" onClick={handleSend}
       disabled={disabled || sending || !text.trim()}><ArrowUp color="white" size={20} /></motion.button>
   </motion.div>;

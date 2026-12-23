@@ -16,7 +16,7 @@ def stream_chat(ws: WorkspaceDep, request: ChatRequest):
     chunks, history, empty_message = prepare_turn(ws, request)
     # Start generation before committing a successful HTTP status.
     try:
-        stream = iter(stream_rag_response(request.question, chunks, history, empty_message))
+        stream = iter(stream_rag_response(request.question, chunks, history, empty_message, mode=request.mode))
         first = next(stream)
     except Exception as exc:
         raise HTTPException(503, "Answer generation unavailable. Please retry.") from exc
