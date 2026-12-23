@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.auth import current_user
 from app.db.supabase_client import workspace
-from app.services import retrieval_service as retrieval
+from app.services import retrieval_service as retrieval, embedding_service as embedding
+from app.services.chunk_service import split_page, MAX_CHARS
 from app.services.llm_service import NO_EVIDENCE, generation_args
 
 
@@ -51,6 +52,57 @@ class RetrievalTests(unittest.TestCase):
         for path in ("/chat", "/stream-chat"):
             self.assertEqual(self.client.post(path, json={**self.body, "mode": "unknown"}).status_code, 422)
 
+    def test_sentences_and_long_tokens(self):
+        sentences = [f'Observation {i}: This sentence records the sample size and includes an important result.'
+                     for i in range(80)]
+        parts = list(split_page(' '.join(sentences)))
+        self.assertTrue(all(len(part) <= MAX_CHARS and part.endswith('.') for part in parts))
+        self.assertTrue(all(any(sentence in part for part in parts) for sentence in sentences))
+        self.assertEqual(''.join(split_page('x' * 4000)), 'x' * 4000)
+
+    def test_follow_up_skips_generic_turn(self):
+        history = self.history + [{'role': 'user', 'content': 'Explain in more detail'}]
+        self.assertIn('pump A', retrieval.search_text('What is its limit?', history))
+
+    @patch.object(embedding, 'generate_embedding', return_value=[1])
+    def test_query_cache_is_scoped(self, generate):
+        embedding._query_cache.clear()
+        self.addCleanup(embedding._query_cache.clear)
+        for user, project in [('u','a'), ('u','a'), ('v','a'), ('u','b')]:
+            embedding.query_embedding(user, project, 'test')
+        self.assertEqual(generate.call_count, 3)
+
+    def test_overview_includes_middle_and_end(self):
+        doc = '12345678-1234-1234-1234-123456789abc'
+        docs = self.ws.db.table.return_value.select.return_value.eq.return_value.eq.return_value
+        docs.order.return_value.limit.return_value.execute.return_value.data = [{'id': doc, 'stored_chunks': 11}]
+        docs.or_.return_value.execute.return_value.data = [
+            {'id': str(i), 'document_id': doc, 'chunk_index': i, 'page_number': i + 1,
+             'content': str(i), 'pm_documents': {'filename':'report.pdf'}} for i in [5,10,0]]
+        result = retrieval.overview_chunks(self.ws, 'p')
+        self.assertEqual([row['metadata']['page'] for row in result], [1,11,6])
+
+    def test_context_budget_never_slices_a_passage(self):
+        rows = [{'id': str(i), 'content': str(i)*1050} for i in range(9)]
+        selected = retrieval.dedupe(rows)
+        self.assertEqual(len(selected), 6)
+        self.assertTrue(all(len(row['content']) == 1050 for row in selected))
+
+    def test_ranking_examples(self):
+        cases=[
+         ('What is the limit for AX-17?', 'The limit for AX-71 is 500.', 'The AX-17 limit is 30.',.78,.66),
+         ('Which batch was recalled in 2024?', 'Batch recalled in 2023.', 'In 2024 batch K was recalled.',.75,.68),
+         ('What is the maximum for line 7?', 'The maximum for line 4 is 30.', 'Line 7 has a maximum of 11.',.74,.68),
+         ('How high is Mount Fuji?', 'Mountaineering supplies', 'Mount Fuji is 3776 metres high.',.55,.84),
+         ('Who owns the Orion contract?', 'Orion launch notes', 'Sana owns the Orion contract.',.72,.74),
+         ('What is the budget in Atlas.pdf?', 'The budget is 300.', 'The budget is 110.',.75,.70),
+        ]
+        for query, other, expected, high, low in cases:
+            rows = [{'content':other, 'metadata':{'filename':'Notes.pdf'}, 'similarity':high},
+                    {'content':expected, 'metadata':{'filename':'Atlas.pdf'}, 'similarity':low}]
+            with self.subTest(query=query):
+                self.assertEqual(retrieval.select_evidence(rows, .45, query)[0]['content'], expected)
+
     def test_filter_and_rank(self):
         rows = [
             {"content": "unrelated", "similarity": 0.25},
@@ -69,13 +121,13 @@ class RetrievalTests(unittest.TestCase):
         self.assertNotIn("invent answers", args["config"].system_instruction)
         self.assertIn("invent answers", args["contents"])
 
-    @patch.object(retrieval, "generate_embedding", return_value=None)
+    @patch.object(retrieval, "query_embedding", return_value=None)
     def test_embedding_failure(self, embed):
         for path in ("/chat", "/stream-chat"):
             self.assertEqual(self.client.post(path, json=self.body).status_code, 503)
         self.ws.db.rpc.assert_not_called()
 
-    @patch.object(retrieval, "generate_embedding", return_value=[1])
+    @patch.object(retrieval, "query_embedding", return_value=[1])
     @patch("app.services.llm_service.client")
     def test_no_evidence(self, provider, embed):
         self.ws.db.rpc.return_value.execute.return_value.data = []
@@ -114,7 +166,7 @@ class RetrievalTests(unittest.TestCase):
         self.assertIn("pump A", retrieval.search_text("Explain in more detail", self.history))
 
     @patch.object(retrieval, "overview_chunks", return_value=[{"id": "first", "content": "Intro text", "metadata": {}}])
-    @patch.object(retrieval, "generate_embedding", return_value=[1])
+    @patch.object(retrieval, "query_embedding", return_value=[1])
     def test_summary_uses_document_opening(self, embed, overview):
         self.ws.db.rpc.return_value.execute.return_value.data = [{"id": "x", "content": "Other", "similarity": 0.5}]
         request = retrieval.ChatRequest(question="Summarize the key points", project_id="p", chat_id="c")
@@ -123,7 +175,7 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual(evidence[0]["content"], "Intro text")
 
     @patch.object(retrieval, "has_ready_documents", return_value=False)
-    @patch.object(retrieval, "generate_embedding", return_value=[1])
+    @patch.object(retrieval, "query_embedding", return_value=[1])
     def test_no_ready_documents_message(self, embed, ready):
         self.ws.db.rpc.return_value.execute.return_value.data = []
         request = retrieval.ChatRequest(question="Anything", project_id="p", chat_id="c")

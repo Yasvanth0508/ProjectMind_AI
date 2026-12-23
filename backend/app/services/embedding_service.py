@@ -1,3 +1,6 @@
+from collections import OrderedDict
+from hashlib import sha256
+from threading import Lock
 import math
 import time
 
@@ -36,3 +39,24 @@ def generate_embedding(text):
         return embed_batch([text])[0]
     except RuntimeError:
         return None
+
+
+# Bounded warm-worker cache. No questions, answers or document content are retained.
+_query_cache = OrderedDict()
+_cache_lock = Lock()
+
+
+def query_embedding(owner, project_id, text):
+    key = (owner, project_id, MODEL, sha256(text.encode()).digest())
+    with _cache_lock:
+        entry = _query_cache.get(key)
+        if entry and entry[0] > time.monotonic():
+            _query_cache.move_to_end(key)
+            return entry[1]
+    vector = generate_embedding(text)
+    if vector:
+        with _cache_lock:
+            _query_cache[key] = (time.monotonic() + 300, vector)
+            if len(_query_cache) > 64:
+                _query_cache.popitem(last=False)
+    return vector
