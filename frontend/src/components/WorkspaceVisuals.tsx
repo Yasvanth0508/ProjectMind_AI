@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Check, FileText } from 'lucide-react';
+import { Check, FileText, ChevronRight } from 'lucide-react';
 import { LiveMascot, Mascot, type Mode, type Mood, back, ease, out, usePalette } from './Mascot';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import type { LibraryItem } from '../api/uploadApi';
@@ -33,95 +33,6 @@ function Stars() {
   </div>;
 }
 
-// Only choose destinations between flights. Browser transforms do the frame work,
-// so a roaming pet never causes a re-render of the chat or its message list.
-function usePetFlight(chat: boolean, mood: Mood) {
-  const ref = useRef<HTMLDivElement>(null);
-  const reduced = useReducedMotion();
-  useLayoutEffect(() => {
-    const pet = ref.current!;
-    const main = pet.closest('main')!;
-    const scroll = main.querySelector<HTMLElement>('.pm-scroll')!;
-    let flight: Animation | undefined;
-    let side = Math.random() < .5 ? -1 : 1;
-    let leg = 0;
-    const stop = () => {
-      if (!flight) return;
-      pet.style.transform = getComputedStyle(pet).transform;
-      flight.onfinish = null;
-      flight.cancel();
-    };
-    const navigate = () => {
-      stop();
-      const width = main.clientWidth;
-      const desk = main.querySelector<HTMLElement>('#dash');
-      const ceiling = 60;
-      const floor = chat ? scroll.offsetTop + 19 : Math.max(120, (desk?.offsetTop ?? 196) - scroll.scrollTop);
-      const radius = Math.min(chat ? 44 : 119, (floor - ceiling) * .47, width * .24);
-      const center = (ceiling + floor) / 2;
-      const extent = Math.max(0, width / 2 - radius - 18);
-      const point = (x: number, y: number, r = radius) =>
-        `translate3d(${x}px,${y}px,0) scale(${r / 124})`;
-      const home = point(0, center);
-      const previous = pet.style.transform;
-      pet.style.transform = home;
-      if (reduced) return;
-      const working = mood === 'thinking' || mood === 'writing';
-      const next = (from: string) => {
-        const range = working ? Math.min(175, extent) : extent;
-        const target = side * range * (.35 + Math.random() * .64);
-        const lift = (floor - ceiling - radius * 2) / 2;
-        const across = point(target, center + (Math.random() * 2 - 1) * lift);
-        const path = [from, across];
-        let duration = working ? 790 : 1050 + Math.random() * 740;
-        // Enter the empty gutter from above, and retrace it before crossing text.
-        const margin = (width - 780) / 2;
-        if (!working && mood === 'idle' && margin > 114 && ++leg % 3 === 0) {
-          const edge = (chat ? side : -1) * (width / 2 - margin / 2);
-          const small = Math.min(radius, margin * .39);
-          const gate = point(edge, center, small);
-          path.splice(1, 1, gate, point(edge, main.clientHeight * (.45 + Math.random() * .24), small), gate);
-          duration = 2850;
-        } else if (mood === 'curious' || mood === 'sad' || mood === 'happy') {
-          path[1] = point(side * Math.min(54, extent), center);
-          duration = 850;
-        }
-        side *= -1;
-        flight = pet.animate(path.map(transform => ({transform, easing:'ease-in-out'})), {duration, fill:'forwards'});
-        flight.onfinish = () => {
-          flight?.cancel();
-          next(path[path.length - 1]);
-        };
-      };
-      // Keep the current position during mood changes. Return vertically from
-      // a side excursion before crossing a conversation.
-      const start = new DOMMatrix(previous || undefined);
-      if (previous && start.m42 > center + 20 && Math.abs(start.m41) > 390) {
-        const gate = point(start.m41, center, Math.min(radius, start.a * 124));
-        flight = pet.animate([{transform:previous}, {transform:gate}], {duration:360, easing:'ease-out'});
-        flight.onfinish = () => next(gate);
-      } else {
-        next(previous || home);
-      }
-    };
-    let initial = true;
-    const observer = new ResizeObserver(() => {
-      if (!initial) navigate();
-      initial = false;
-    });
-    observer.observe(main);
-    observer.observe(scroll);
-    if (!chat) scroll.addEventListener('scroll', navigate, {passive:true});
-    navigate();
-    return () => {
-      observer.disconnect();
-      scroll.removeEventListener('scroll', navigate);
-      stop();
-    };
-  }, [chat, mood, reduced]);
-  return ref;
-}
-
 function usePetAttention() {
   const [watching, setWatching] = useState(false);
   useEffect(() => {
@@ -141,19 +52,11 @@ function usePetAttention() {
   return watching;
 }
 
-function Celebration() {
-  const [direction] = useState(() => Math.random() < .5 ? 'left' : 'right');
-  return <div aria-hidden="true" className={`pm-sparks ${direction}`}>
-    {Array.from({length:8}, (_, i) => <i key={i} style={{rotate:`${i * 45}deg`}}>✦</i>)}
-  </div>;
-}
-
 export function HeroBackground({ mode, chat, thinking, generating = false, mood = 'idle' }: {
   mode: Mode; chat: boolean; thinking: boolean; generating?: boolean; mood?: Mood;
 }) {
   const watching = usePetAttention();
   const action = thinking ? 'thinking' : generating ? 'writing' : watching && mood === 'idle' ? 'curious' : mood;
-  const flight = usePetFlight(chat, action);
   const colors = usePalette(mode);
   const reduced = useReducedMotion();
   const transition = { duration: reduced ? 0 : .6, ease };
@@ -162,11 +65,9 @@ export function HeroBackground({ mode, chat, thinking, generating = false, mood 
       transition={transition} style={{ background: `linear-gradient(180deg,${colors[3]} 0px,${colors[4]} var(--middle),rgba(255,255,255,0) var(--end)),#fff` }}>
       <Stars />
     </motion.div>
-    <div id="mascotWrap" ref={flight} className="is-live" data-action={action}>
+    <div id="mascotWrap" className="is-live" data-action={action}>
       <div className="pm-flight">
-        {generating && <div className="pm-orbit" aria-hidden="true"><i /><i /><i /></div>}
-        {action === 'happy' && <Celebration />}
-        <LiveMascot mode={mode} mood={action} draggable={!chat} />
+        <LiveMascot mode={mode} mood={action} draggable={false} />
       </div>
     </div>
   </>;
@@ -258,10 +159,14 @@ export function StreamingText({content, streaming}: {content:string; streaming?:
 
 export function CitationChip({source, index, onClick}: {source:Source; index:number; onClick:()=>void}) {
   const label = [source.citation, ...(source.aliases ?? [])].join(', ');
-  return <motion.button className="cite" initial={{scale:.8,y:10,opacity:0}} animate={{scale:1,y:0,opacity:1}}
-    transition={{duration:.4,delay:index*.08,ease:back}} onClick={onClick}
+  return <motion.button className="cite" initial={{opacity:0}} animate={{opacity:1}}
+    transition={{duration:.2,delay:index*.03}} onClick={onClick} aria-haspopup="dialog"
+    title={`${source.filename} · Page ${source.page}`}
     aria-label={`[${label}] ${source.filename} · Page ${source.page}`}>
-    <span className="n" style={{width:'auto',minWidth:18,paddingInline:4}}>{label}</span>{source.filename} · p. {source.page}
+    <span className="n">{label}</span>
+    <span className="truncate">{source.filename}</span>
+    <span className="pm-page">p. {source.page}</span>
+    <ChevronRight size={14} aria-hidden="true" />
   </motion.button>;
 }
 

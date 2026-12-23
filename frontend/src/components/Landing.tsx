@@ -106,19 +106,16 @@ export function Landing({ onSignIn, onRegister }: LandingProps) {
         <div className="lp-orbit-ring" aria-hidden="true"><i /><i /><i /></div>
         <motion.div className="lp-crew lp-crew-main" initial={{ opacity: 0, scale: .6 }} animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: .7, ease: [0.34, 1.56, 0.64, 1] }}>
-          <LiveMascot size={460} mode="ask" mood={excited ?? 'idle'} />
+          <LiveMascot showHint={false} size={460} mode="ask" mood={excited ?? 'idle'} />
         </motion.div>
         <motion.div className="lp-crew lp-crew-summary" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}
           transition={{ duration: .6, delay: .25 }}>
-          <LiveMascot size={170} mode="summary" mood={excited ? 'happy' : 'idle'} />
-          <span>Summary</span>
+          <LiveMascot showHint={false} size={170} mode="summary" mood={excited ? 'happy' : 'idle'} />
         </motion.div>
         <motion.div className="lp-crew lp-crew-study" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}
           transition={{ duration: .6, delay: .4 }}>
-          <LiveMascot size={170} mode="study" mood={excited ? 'surprised' : 'thinking'} />
-          <span>Study</span>
+          <LiveMascot showHint={false} size={170} mode="study" mood={excited ? 'surprised' : 'thinking'} />
         </motion.div>
-        <span className="lp-drag-hint">Drag us around or give us a poke</span>
       </div>
       <a className="lp-scroll" href="#how" aria-label="Scroll to how it works"><ChevronDown size={20} /></a>
     </header>

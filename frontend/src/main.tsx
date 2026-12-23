@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MascotPlayback } from './components/Mascot';
 import { AuthGate } from './components/AuthGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
@@ -11,7 +12,7 @@ window.addEventListener('load', () => setTimeout(() => sessionStorage.removeItem
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <AuthGate />
+      <MascotPlayback><AuthGate /></MascotPlayback>
     </ErrorBoundary>
   </StrictMode>,
 );

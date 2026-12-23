@@ -1,5 +1,26 @@
-import React, { useState } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 import { Copy, Check, Code } from 'lucide-react';
+
+import type { Source } from '../types';
+
+export const AnswerSources = createContext<{
+  sources?: Source[];
+  open: (source: Source) => void;
+} | null>(null);
+
+function Reference({ token }: {token: string}) {
+  const context = useContext(AnswerSources);
+  if (!context?.sources?.length) return token;
+  const numbers = token.slice(1, -1).split(',').map(Number);
+  const matches = numbers.map(n => context.sources?.find(s => s.citation === n || s.aliases?.includes(n)));
+  if (matches.some(source => !source)) return token;
+  return numbers.map((n, i) => {
+    const source = matches[i]!;
+    return <button key={i} type="button" className="pm-ref" aria-haspopup="dialog"
+      aria-label={`Source ${n}: ${source.filename}, page ${source.page}`}
+      title={`${source.filename} · Page ${source.page}`} onClick={() => context.open(source)}>{n}</button>;
+  });
+}
 
 interface MarkdownRendererProps {
   content: string;
@@ -137,10 +158,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
       continue;
     }
 
-    // 8. Normal Paragraph (skip empty lines, but render spacing)
-    if (line.trim() === '') {
-      elements.push(<div key={`space-${i}`} className="h-2.5" />);
-    } else {
+    if (line.trim()) {
       elements.push(
         <p key={`p-${i}`} className="text-[14.5px] leading-relaxed text-slate-300 my-2.5">
           {parseInlineFormatting(line)}
@@ -150,7 +168,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
     i++;
   }
 
-  return <div className="space-y-1 select-text">{elements}</div>;
+  return <div className="pm-prose select-text">{elements}</div>;
 }
 
 // Sub-component for code block with syntax color highlights and copy code capabilities
@@ -286,20 +304,20 @@ function MarkdownTable({ header, separator, rows }: { header: string; separator:
   const headers = getCells(header);
 
   return (
-    <div className="my-4 overflow-hidden rounded-lg border border-slate-800 bg-slate-950 max-w-full overflow-x-auto shadow-sm">
+    <div className="my-4 overflow-hidden rounded-lg border border-slate-200 bg-white max-w-full overflow-x-auto shadow-sm">
       <table className="w-full text-left border-collapse text-xs">
         <thead>
-          <tr className="bg-slate-900 border-b border-slate-800 text-slate-200 font-medium font-sans">
+          <tr className="bg-slate-50 border-b border-slate-200 text-slate-800 font-medium font-sans">
             {headers.map((h, i) => (
               <th key={i} className="px-4 py-3 select-none">{h}</th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-800/80 text-slate-300 font-sans">
+        <tbody className="divide-y divide-slate-200 text-slate-700 font-sans">
           {rows.map((row, rowIdx) => {
             const cells = getCells(row);
             return (
-              <tr key={rowIdx} className="hover:bg-slate-900/40 transition-colors">
+              <tr key={rowIdx} className="hover:bg-slate-50 transition-colors">
                 {cells.map((cell, cellIdx) => (
                   <td key={cellIdx} className="px-4 py-2.5 leading-snug">
                     {parseInlineFormatting(cell)}
@@ -315,6 +333,11 @@ function MarkdownTable({ header, separator, rows }: { header: string; separator:
 }
 
 // Helper to replace markdown tokens (**bold**, `code`, etc.) with React elements dynamically
+function linkReferences(text: string) {
+  return text.split(/(\[\d{1,4}(?:\s*,\s*\d{1,4})*\])(?!\()/g).map((part, i) =>
+    i % 2 ? <Reference key={i} token={part} /> : part);
+}
+
 function parseInlineFormatting(text: string): React.ReactNode[] {
   if (!text) return [];
 
@@ -326,24 +349,24 @@ function parseInlineFormatting(text: string): React.ReactNode[] {
     if (part.startsWith('**') && part.endsWith('**')) {
       return (
         <strong key={index} className="font-semibold text-white/95">
-          {part.slice(2, -2)}
+          {linkReferences(part.slice(2, -2))}
         </strong>
       );
     }
     if (part.startsWith('*') && part.endsWith('*')) {
       return (
         <em key={index} className="italic text-slate-250">
-          {part.slice(1, -1)}
+          {linkReferences(part.slice(1, -1))}
         </em>
       );
     }
     if (part.startsWith('`') && part.endsWith('`')) {
       return (
-        <code key={index} className="bg-slate-800 px-1.5 py-0.5 rounded text-xs text-rose-700 font-mono">
+        <code key={index} className="bg-slate-100 px-1.5 py-0.5 rounded text-xs text-rose-700 font-mono">
           {part.slice(1, -1)}
         </code>
       );
     }
-    return part;
+    return linkReferences(part);
   });
 }

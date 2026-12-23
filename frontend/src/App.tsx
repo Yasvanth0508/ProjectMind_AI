@@ -3,11 +3,12 @@ import { out, LoadingScreen, Mascot } from './components/Mascot';
 import { LibraryContext, DashboardHome, HeroBackground, ModeRail, ThinkingIndicator, WritingBadge, CitationChip, SuccessSheet, useAppearance } from './components/WorkspaceVisuals';
 import type { LibraryItem } from './api/uploadApi';
 import React, { useEffect, useRef, useState } from 'react';
-import { Folder, MessageSquare, PlusCircle, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, FileText, BookOpen, Folder, MessageSquare, PlusCircle, Trash2, X } from 'lucide-react';
 import { Project, Chat, Message, Source } from './types';
 import { errorMessage, jsonRequest } from './api/client';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+import { AnswerSources } from './components/MarkdownRenderer';
 import { ChatMessage } from './components/ChatMessage';
 import { ChatInput } from './components/ChatInput';
 import { CreateProjectModal } from './components/CreateProjectModal';
@@ -34,6 +35,7 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
   const abort = useRef<AbortController | null>(null);
   const retry = useRef<{ chatId: string; question: string; turnId: string } | null>(null);
   const [evidence, setEvidence] = useState<Source | null>(null);
+  const [pdfState, setPdfState] = useState<'idle' | 'loading' | 'failed'>('idle');
   const [citation, setCitation] = useState('');
   const viewer = useRef<HTMLDialogElement>(null);
   useEffect(() => () => abort.current?.abort(), []);
@@ -427,8 +429,11 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
             <motion.div key="chat" id="chatinner" initial={{opacity:0, y:16}} animate={{opacity:1,y:0}} transition={{delay:.1,duration:.3,ease:out}}>
               {activeChat.messages.map((message) => (
                 <div key={message.id}>
-                  <ChatMessage message={message} streaming={isTyping && streamChat === activeChatId && message === activeChat.messages.at(-1)} />
-                  {!!message.sources?.length && <div className="cites">{message.sources.map((source, i) => (
+                  <AnswerSources.Provider value={{sources:message.sources, open:setEvidence}}>
+                    <ChatMessage message={message} streaming={isTyping && streamChat === activeChatId && message === activeChat.messages.at(-1)} />
+                  </AnswerSources.Provider>
+                  {!!message.sources?.length && <div className="cites" role="group" aria-label="Sources">
+                    <span className="pm-source-label"><FileText size={14} /> Sources</span>{message.sources.map((source, i) => (
                     <CitationChip key={source.chunk_id} source={source} index={i}
                       onClick={() => setEvidence(source)} />
                   ))}</div>}
@@ -466,38 +471,51 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
           </AnimatePresence>
         </div>
         <div className="pm-controls">
-        {showLatest && <button className="self-center rounded-full border border-pm-border px-4 py-1 text-sm text-white"
-          onClick={() => messagesEndRef.current?.scrollIntoView({ block: 'end' })}>Jump to latest ↓</button>}
+        {chatting && showLatest && <button className="pm-jump" aria-label="Jump to latest" title="Jump to latest"
+          onClick={() => messagesEndRef.current?.scrollIntoView({ block: 'end' })}>
+            <ArrowDown size={18} aria-hidden="true" />
+          </button>}
         {isTyping && <div className="pm-gen-bar">
           {streamChat !== activeChatId ? <span>Generating in another chat</span> : !thinking && <WritingBadge />}
           <button className="pm-stop" onClick={() => abort.current?.abort()}><i aria-hidden="true" />Stop generation</button>
         </div>}
         {evidence && <dialog ref={viewer} aria-label="Supporting evidence"
-          className="m-auto rounded-3xl bg-white p-6 text-pm-text-primary shadow-xl backdrop:bg-black/35"
-          onClose={() => { setCitation(''); setEvidence(null); }}>
-          <div className="flex items-center justify-between gap-4 mb-4">
-            <h2 className="font-bold">Supporting evidence</h2>
-            <button aria-label="Close source" onClick={() => viewer.current?.close()}><X size={18} /></button>
+          className={`pm-evidence ${citation ? 'is-pdf' : ''}`}
+          onClose={() => { setCitation(''); setEvidence(null); setPdfState('idle'); }}>
+          <header>
+            <span className="pm-source-label"><BookOpen size={16} /> Supporting evidence</span>
+            <button className="pm-icon-btn" aria-label="Close source" onClick={() => viewer.current?.close()}><X size={18} /></button>
+          </header>
+          <div className="pm-source-title">
+            <span className="pm-pdf-icon"><FileText size={22} /></span>
+            <div>
+              <h2>{evidence.filename}</h2>
+              <p>Source {[evidence.citation, ...(evidence.aliases ?? [])].join(', ')} · Page {evidence.page}</p>
+            </div>
           </div>
-          <p className="text-sm font-semibold text-blue-600 break-all">{evidence.filename} · Page {evidence.page}</p>
-          {citation ? <iframe title="Cited page" className="mt-4 w-[80vw] h-[68vh]" src={citation} /> :
-            <blockquote className="my-4 max-h-[50vh] w-[min(520px,72vw)] overflow-auto rounded-xl bg-slate-50 p-4 whitespace-pre-wrap break-words select-text leading-relaxed">
+          {citation ? <iframe title="Cited page" src={citation} /> :
+            <blockquote tabIndex={0}>
               {evidence.excerpt || 'This passage is unavailable. Open the cited page to verify the answer.'}
             </blockquote>}
-          <button className="pm-btn pm-btn-primary mt-2" onClick={async event => {
-            if (citation) return setCitation('');
-            const button = event.currentTarget;
-            button.disabled = true;
-            try {
-              const url = await originalPDF(evidence.document_id);
-              if (!button.isConnected) URL.revokeObjectURL(url);
-              else setCitation(`${url}#page=${evidence.page}`);
-            } catch {
-              button.textContent = 'PDF unavailable · Retry';
-            } finally {
-              button.disabled = false;
-            }
-          }}>{citation ? 'Back to passage' : 'Open original PDF'}</button>
+          <footer>
+            {pdfState === 'failed' && <span role="alert">PDF unavailable. Please retry.</span>}
+            <button className="pm-btn pm-btn-primary" disabled={pdfState === 'loading'} onClick={async event => {
+              if (citation) return setCitation('');
+              const button = event.currentTarget;
+              setPdfState('loading');
+              try {
+                const url = await originalPDF(evidence.document_id);
+                if (!button.isConnected) return URL.revokeObjectURL(url);
+                setCitation(`${url}#page=${evidence.page}`);
+                setPdfState('idle');
+              } catch {
+                if (button.isConnected) setPdfState('failed');
+              }
+            }}>
+              {citation ? <><ArrowLeft size={16} /> Back to passage</> :
+                <><BookOpen size={16} /> {pdfState === 'loading' ? 'Opening PDF…' : 'Open original PDF'}</>}
+            </button>
+          </footer>
         </dialog>}
         </div>
         {/* 5. Sticky Bottom Chat Input panel bar */}

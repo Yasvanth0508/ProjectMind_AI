@@ -1,5 +1,27 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Pause, Play } from 'lucide-react';
 import { animate, motion, useReducedMotion } from 'motion/react';
+
+// Keep mascot playback independent from page transitions and viewport size.
+const PetPaused = createContext(false);
+export const usePetPaused = () => useContext(PetPaused);
+const pauseKey = 'projectmind.mascotPaused';
+
+export function MascotPlayback({ children }: { children: ReactNode }) {
+  const [paused, setPaused] = useState(() => localStorage.getItem(pauseKey) === 'true');
+  const label = paused ? 'Play mascot animations' : 'Pause mascot animations';
+  return <PetPaused.Provider value={paused}>
+    <div className={paused ? 'pet-paused' : 'pet-playing'} style={{display:'contents'}}>
+      {children}
+      <button className="pm-playback" aria-label={label} title={label} onClick={() => {
+        localStorage.setItem(pauseKey, String(!paused));
+        setPaused(!paused);
+      }}>
+        {paused ? <Play size={15} /> : <Pause size={15} />}
+      </button>
+    </div>
+  </PetPaused.Provider>;
+}
 
 export type Mode = 'ask' | 'summary' | 'study';
 export const out = (k: number) => 1 - (1 - k) ** 3;
@@ -184,9 +206,9 @@ const IDLE_ACTIONS: Mood[] = ['wink', 'happy', 'surprised'];
  * reacts to clicks and keeps exploring even without input. CSS owns continuous body motion.
  * `mood` from the parent (thinking, happy after an answer, sad on errors) always takes priority over idle play.
  */
-export function LiveMascot({ size = 240, mode = 'ask', mood = 'idle', draggable = true, className = '' }: MascotProps & { draggable?: boolean }) {
+export function LiveMascot({ size = 240, mode = 'ask', mood = 'idle', draggable = true, showHint = true, className = '' }: MascotProps & { draggable?: boolean; showHint?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  const reduced = useReducedMotion();
+  const reduced = usePetPaused();
   const [reaction, setReaction] = useState<Mood | null>(null);
   const [hovering, setHovering] = useState(false);
   const [held, setHeld] = useState(false);
@@ -237,7 +259,7 @@ export function LiveMascot({ size = 240, mode = 'ask', mood = 'idle', draggable 
           react(IDLE_ACTIONS[Math.floor(Math.random() * IDLE_ACTIONS.length)], 900);
         }
         schedule();
-      }, 1900 + Math.random() * 2100);
+      }, 4200 + Math.random() * 3500);
     };
     schedule();
     return () => clearTimeout(timer);
@@ -249,7 +271,7 @@ export function LiveMascot({ size = 240, mode = 'ask', mood = 'idle', draggable 
     drag={canDrag} dragSnapToOrigin dragElastic={0.55} dragMomentum={false}
     dragTransition={{ bounceStiffness: 260, bounceDamping: 11 }}
     onHoverStart={() => setHovering(true)} onHoverEnd={() => setHovering(false)}
-    whileDrag={{ scale: 1.1, rotate: -8 }} whileHover={reduced ? undefined : { scale: 1.1 }} whileTap={{ scale: .94 }}
+    whileDrag={{ scale: 1.1, rotate: -8 }} whileHover={reduced ? undefined : { scale: 1.015 }} whileTap={{ scale: .94 }}
     onDragStart={() => { dragged.current = true; setHeld(true); }}
     onDragEnd={() => { setHeld(false); react('happy', 1400); }}
     onTap={() => {
@@ -259,7 +281,7 @@ export function LiveMascot({ size = 240, mode = 'ask', mood = 'idle', draggable 
       }
       react(Math.random() < .5 ? 'wink' : 'happy', 1000);
     }}
-    title={canDrag ? 'Drag me or give me a poke' : undefined}>
+    title={canDrag && showHint ? 'Drag me or give me a poke' : undefined}>
     <Mascot size={size} mode={mode} mood={shown} className="floating"
       look={mood === 'idle' ? undefined : {x:0, y:0}} />
   </motion.div>;
@@ -267,17 +289,17 @@ export function LiveMascot({ size = 240, mode = 'ask', mood = 'idle', draggable 
 
 /** Full-screen loading state: the mascot hops along a track; it can also be dragged while waiting. */
 export function LoadingScreen({ message, children }: { message: string; children?: ReactNode }) {
-  const reduced = useReducedMotion();
+  const reduced = usePetPaused();
   return <main className="pm-loading">
     <div className="pm-loading-stage" aria-hidden="true">
       <motion.div className="pm-hopper"
         animate={reduced ? undefined : { x: [-110, 0, 110, 0, -110], y: [0, -46, 0, -46, 0], rotate: [-6, 0, 6, 0, -6] }}
-        transition={{ duration: 2.1, repeat: Infinity, ease: 'easeInOut', times: [0, .25, .5, .75, 1] }}>
+        transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut', times: [0, .25, .5, .75, 1] }}>
         <LiveMascot size={150} mood="thinking" />
       </motion.div>
       <motion.i className="pm-hop-shadow"
         animate={reduced ? undefined : { x: [-110, 0, 110, 0, -110], scale: [1, .6, 1, .6, 1], opacity: [.35, .18, .35, .18, .35] }}
-        transition={{ duration: 2.1, repeat: Infinity, ease: 'easeInOut', times: [0, .25, .5, .75, 1] }} />
+        transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut', times: [0, .25, .5, .75, 1] }} />
     </div>
     <h1>ProjectMind AI</h1>
     <p role="status" className="pm-loading-text">{message}</p>

@@ -99,7 +99,7 @@ test('workspace recovery and confirmed operations', async t => {
           }));
         }
         assert.equal(body.turn_id, turn);
-        saved = [{ id: 'a', role: 'assistant', content: 'Source data: 42', sources: [source] }];
+        saved = [{ id: 'a', role: 'assistant', content: 'Source data: 42 [1]', sources: [source] }];
         const events = [
           { type: 'text', text: 'Source data: 42' },
           { type: 'sources', sources: [source] },
@@ -113,7 +113,24 @@ test('workspace recovery and confirmed operations', async t => {
   const click = name => page.getByRole('button', { name, exact: true }).click();
   const fill = (name, value) => page.locator(`input[name=${name}]`).fill(value);
   await page.goto(origin);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const assertMoving = async selector => {
+    const pet = page.locator(selector).first();
+    await pet.waitFor();
+    const pose = () => pet.evaluate(node => getComputedStyle(node).transform);
+    const initial = await pose();
+    await page.waitForTimeout(300);
+    assert.notEqual(await pose(), initial, `Expected motion on ${selector}`);
+  };
+  await assertMoving('.lp-crew-main svg');
+  await click('Pause mascot animations');
+  await page.reload();
+  await page.locator('.lp-crew-main svg').waitFor();
+  assert.equal(await page.locator('.lp-crew-main svg').evaluate(el => el.getAnimations().length), 0);
+  await click('Play mascot animations');
+  await assertMoving('.lp-crew-main svg');
   await page.locator('.lp-nav').getByRole('button', {name:'Create account'}).click();
+  await assertMoving('.pm-auth-brand svg');
   assert.equal(origins.size, 0);
   await fill('name', 'Alice');
   await fill('email', user.email);
@@ -188,6 +205,14 @@ test('workspace recovery and confirmed operations', async t => {
   await page.getByRole('button', {name:'My question', exact:true}).press('Enter');
   await search.fill('');
   await page.setViewportSize({width: 360, height: 740});
+  const panel = page.locator('.pm-scroll');
+  await page.locator('#chatinner').waitFor();
+  assert.ok(await panel.evaluate(el => Number(getComputedStyle(el).zIndex) > 0));
+  const anchor = page.locator('#mascotWrap');
+  const before = await anchor.boundingBox();
+  await assertMoving('#mascotWrap svg');
+  assert.deepEqual(await anchor.boundingBox(), before);
+  assert.ok(Math.abs(before.x + before.width / 2 - 180) < 1);
   await page.getByTitle('Toggle Sidebar Menu').click();
   await page.getByRole('dialog', {name: 'Workspace menu'}).waitFor();
   await page.keyboard.press('Escape');
@@ -206,6 +231,9 @@ test('workspace recovery and confirmed operations', async t => {
   await click('Save changes');
   await editor.waitFor({ state: 'hidden' });
   await page.reload();
+  await click('Source 1: library.pdf, page 2');
+  await page.getByText(source.excerpt, {exact:true}).waitFor();
+  await click('Close source');
   await click('[1] library.pdf · Page 2');
   await page.getByText(source.excerpt, {exact:true}).waitFor();
   assert.equal(await page.locator('iframe[title="Cited page"]').count(), 0);
@@ -238,6 +266,7 @@ test('workspace recovery and confirmed operations', async t => {
   await click('Delete');
   await click('Confirm deletion');
   await page.locator('#empty-state-create-project-btn').waitFor();
+  await assertMoving('#mascotWrap svg');
   assert.equal(project, null);
   await click('Sign out');
   await page.locator('.lp-hero').waitFor();
