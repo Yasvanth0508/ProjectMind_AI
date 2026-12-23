@@ -1,6 +1,6 @@
 # ProjectMind AI
 
-**Ask questions across your PDFs, then check the passage behind each answer.** ProjectMind keeps documents and conversations together in private projects. A citation opens the relevant text first, so you can check a claim without searching through a whole PDF.
+**Ask questions across your PDFs, images and saved web pages, then check the passage behind each answer.** ProjectMind keeps documents and conversations together in private projects. A citation opens the relevant text first, so you can check a claim without searching through a whole PDF.
 
 [Open ProjectMind](https://projectmind-ai-yasvanth0508.vercel.app) · [Visual tour](#visual-tour) · [Run locally](#run-locally) · [Deployment](#deploy-to-vercel) · [Troubleshooting](#troubleshooting)
 
@@ -15,6 +15,20 @@
 5. Ask a follow-up in the same chat. Use **Shift + Enter** for a new line and **Enter** to send.
 
 ![Workspace with project folders, recent PDFs, chat composer and mode controls](docs/images/workspace.webp)
+
+## Import sources
+
+Choose **Add source** in the header or **+** beside the composer. Pasting a screenshot or a standalone URL into an empty composer also opens the importer. Review the destination project and choose **Import source**. The importer does not automatically fetch pasted links. Check **Documents** for indexing progress before asking a question.
+
+| Source | Processing and limits |
+| --- | --- |
+| Text PDF | Original file stored privately. Up to 10 MB, subject to the hosting provider's request limit. Scanned PDF pages are not automatically transcribed. |
+| PNG, JPEG or WebP | Still images up to 4 MB and 20 megapixels. A resized copy goes to Gemini for transcription. The stored PDF snapshot includes the image and extracted text, not the original image file. Check numbers and names against the image. |
+| Public HTTPS page | Imports a single HTML or plain-text page, up to 2 MB and 60,000 extracted characters. No logins, crawling or JavaScript execution. Only import content you have permission to use. Do not paste links containing secrets. |
+
+The [source importer](backend/app/services/source_service.py) creates static PDF snapshots so all three formats use the same private storage, indexing, citation and deletion paths. Web citations refer to the saved snapshot, not a live website. Reimport a changed page to update the available information. No new database schema or API key is needed.
+
+Authenticated clients can send `POST /upload` as multipart form data containing `project_id` and exactly one of `file` or `url`. A `202` response means indexing was queued, not that the source is already searchable.
 
 ## Answer modes
 
@@ -64,6 +78,8 @@ The assistant moves from searching to writing as the response streams. Matching 
 flowchart LR
   UI[React workspace] -->|Sign in| Auth[Supabase Auth]
   UI -->|Session token and request| API[FastAPI]
+  API -->|Image transcription or webpage extraction| Snapshot[Searchable PDF snapshot]
+  Snapshot --> Storage
   API -->|Original PDFs| Storage[Private Supabase Storage]
   API -->|Extract page text| PDF[PyMuPDF]
   PDF -->|Overlapping passages| Embed[Gemini embeddings]

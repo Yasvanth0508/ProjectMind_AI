@@ -35,11 +35,11 @@ export function TopBar({
     {activeProject && <>
       <button id="pm-documents" aria-label="Documents" className="glass" onClick={() => setShowDocsPopover(!showDocsPopover)}>
         {count ? <i className="gdot" /> : <FileText size={16} />}
-        <span className="hidden sm:inline">{count === undefined ? 'Documents' : `${count} PDF${count===1?'':'s'} ready`}</span>
+        <span className="hidden sm:inline">{count === undefined ? 'Documents' : `${count} source${count===1?'':'s'} ready`}</span>
       </button>
       {showDocsPopover && <Library key={activeProject.id} projectId={activeProject.id} close={() => setShowDocsPopover(false)} />}
-      <button className="glass" onClick={onUploadPDFClick} aria-label="Upload PDF" id="upload-pdf-topbar-btn">
-        <UploadCloud size={16} /><span className="hidden sm:inline">Upload PDF</span>
+      <button className="glass" onClick={onUploadPDFClick} aria-label="Add source" id="upload-pdf-topbar-btn">
+        <UploadCloud size={16} /><span className="hidden sm:inline">Add source</span>
       </button>
       <button className="glass xl:hidden" onClick={onNewChatClick} aria-label="New chat" id="new-chat-topbar-btn"><Plus size={16} /></button>
     </>}
@@ -131,7 +131,7 @@ function Library({ projectId, close }: { projectId: string; close: () => void })
       {error && <p role="alert" className="text-rose-700">{error}</p>}
       {preview ? <iframe title="PDF preview" src={preview} className="w-full h-[70vh]" /> : (
         <fieldset disabled={!!busy} className="max-h-[65vh] overflow-y-auto space-y-3">
-          {items?.length === 0 && <p>No documents yet. Use Upload PDF to add one.</p>}
+          {items?.length === 0 && <p>No documents yet. Choose Add source to import a PDF, image or link.</p>}
           {items?.map(item => (
             <article key={item.id} className="p-4 rounded-xl bg-pm-input space-y-2 text-sm">
               <h3 className="break-all font-medium">{item.filename}</h3>
@@ -146,7 +146,7 @@ function Library({ projectId, close }: { projectId: string; close: () => void })
               </div>}
               <div className="flex flex-wrap gap-4 text-xs text-blue-700">
                 {deleting === item.id ? <>
-                  <span className="text-rose-700">Permanently remove this PDF and its index?</span>
+                  <span className="text-rose-700">Permanently remove this source and its index?</span>
                   <button onClick={() => setDeleting('')}>Cancel</button>
                   <button onClick={() => run('Deleting…', async () => {
                     await deletePDF(item.id);

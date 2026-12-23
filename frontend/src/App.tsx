@@ -10,6 +10,7 @@ import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { AnswerSources } from './components/MarkdownRenderer';
 import { ChatMessage } from './components/ChatMessage';
+import { AddSource } from './components/AddSource';
 import { ChatInput } from './components/ChatInput';
 import { CreateProjectModal } from './components/CreateProjectModal';
 import { fetchProjects, createProject, editProject, removeItem } from './api/projectApi';
@@ -67,7 +68,7 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
   const [ready, setReady] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const topBarFileInputRef = useRef<HTMLInputElement>(null);
+  const [importSource, setImportSource] = useState<File | string | null>(null);
   const activeProject = projects.find(p => p.id === activeProjectId);
   const activeChat = activeProject?.chats.find(c => c.id === activeChatId);
 
@@ -262,25 +263,17 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
     }
   }
 
-  function handleUploadPDFFromUI() {
-    if (!busy) topBarFileInputRef.current?.click();
+  function openImport() {
+    if (!busy) setImportSource('');
   }
 
-  async function handleTopBarFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file || !activeProjectId || busy) return;
+  async function importIntoProject(source: File | string) {
+    if (!activeProjectId) throw new Error('Select a project first.');
     setToast(null);
-    setBusy(`Uploading ${file.name}…`);
-    try {
-      const document = await uploadProjectFile(activeProjectId, file);
-      updateProject(activeProjectId, p => ({ ...p, documents: [document, ...p.documents] }));
-      setToast({ type: 'success', message: `Uploaded ${file.name}. Check Documents for indexing progress.` });
-    } catch (error) {
-      setToast({ type: 'error', message: errorMessage(error) });
-    } finally {
-      setBusy('');
-    }
+    const document = await uploadProjectFile(activeProjectId, source);
+    updateProject(activeProjectId, project => ({ ...project, documents: [document, ...project.documents] }));
+    setSnapshot(undefined);
+    setToast({ type: 'success', message: `Uploaded ${document.name}. Check Documents for indexing progress.` });
   }
 
   async function handleSendMessage(question: string, retryId?: string) {
@@ -412,7 +405,7 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
         <TopBar
           activeProject={activeProject}
           activeChat={activeChat}
-          onUploadPDFClick={handleUploadPDFFromUI}
+          onUploadPDFClick={openImport}
           onNewChatClick={() => handleAddNewChat()}
           onToggleSidebarMobile={() => setIsSidebarMobileOpen(!isSidebarMobileOpen)}
         />
@@ -465,7 +458,7 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
                   <PlusCircle size={18} />Create project
                 </button>
               </div> : !activeChat ? <button className="sg mt-5" onClick={() => handleAddNewChat()}>New Chat</button>
-                : !(rows?.length ?? activeProject.documents.length) && <button className="sg mt-5" onClick={handleUploadPDFFromUI}>Upload a PDF</button>}
+                : !(rows?.length ?? activeProject.documents.length) && <button className="sg mt-5" onClick={openImport}>Add source</button>}
             </DashboardHome>
           )}
           </AnimatePresence>
@@ -513,7 +506,7 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
               }
             }}>
               {citation ? <><ArrowLeft size={16} /> Back to passage</> :
-                <><BookOpen size={16} /> {pdfState === 'loading' ? 'Opening PDF…' : 'Open original PDF'}</>}
+                <><BookOpen size={16} /> {pdfState === 'loading' ? 'Opening PDF…' : /\.(web|image)\.pdf$/.test(evidence.filename) ? 'Open snapshot' : 'Open original PDF'}</>}
             </button>
           </footer>
         </dialog>}
@@ -524,7 +517,7 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
             projectName={activeProject?.name} followUp={chatting} {...appearance}
             onSendMessage={handleSendMessage}
             key={activeChat.id}
-            onUpload={handleUploadPDFFromUI}
+            onUpload={openImport} onPasteSource={setImportSource}
             disabled={isTyping || !!busy}
           />
         )}
@@ -533,18 +526,12 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
       </div>
     </motion.div>
 
-      {/* Hidden file input for header PDF upload trigger */}
-      <input
-        type="file"
-        ref={topBarFileInputRef}
-        onChange={handleTopBarFileChange}
-        className="hidden"
-        accept=".pdf"
-      />
+      {importSource !== null && activeProject && <AddSource initial={importSource} project={activeProject.name}
+        close={() => setImportSource(null)} submit={importIntoProject} />}
 
       {/* Modern float notifications toast */}
       {toast && !uploaded && (
-        <div className={`fixed top-4 right-4 max-w-[90vw] max-h-[70vh] overflow-auto z-55 flex items-center gap-2.5 px-4.5 py-3 rounded-lg border shadow-2xl animate-scale-up text-xs font-sans ${
+        <div className={`fixed top-16 right-4 max-w-[90vw] max-h-[70vh] overflow-auto z-55 flex items-center gap-2.5 px-4.5 py-3 rounded-lg border shadow-2xl animate-scale-up text-xs font-sans ${
           toast.type === 'success'
             ? 'bg-emerald-950/90 border-emerald-500/20 text-emerald-200'
             : toast.type === 'error'
@@ -584,7 +571,7 @@ export default function App({ user, onLogout, onReady }: { user: User; onLogout:
                 <section className="pm-danger">
                   <div>
                     <h3>Delete this {editing.chat ? 'chat' : 'project'}</h3>
-                    <p>{editing.chat ? 'Removes the conversation and its messages.' : 'Removes every chat, message and uploaded PDF in it.'}</p>
+                    <p>{editing.chat ? 'Removes the conversation and its messages.' : 'Removes every chat, message and imported source in it.'}</p>
                   </div>
                   <button type="button" className="pm-btn pm-btn-danger-outline" onClick={() => { setEditError(''); setConfirmDelete(true); }}>
                     <Trash2 size={15} />Delete

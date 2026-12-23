@@ -17,8 +17,8 @@ const rise = {
 };
 
 const steps = [
-  { icon: FolderKanban, title: 'Create a project', text: 'Keep the PDFs and conversations for one topic together.' },
-  { icon: Upload, title: 'Upload PDFs', text: 'Text-based PDFs up to 10 MB are indexed in the background.' },
+  { icon: FolderKanban, title: 'Create a project', text: 'Keep the sources and conversations for one topic together.' },
+  { icon: Upload, title: 'Add sources', text: 'Upload a PDF, paste a screenshot or import a public HTTPS page.' },
   { icon: MessageSquareText, title: 'Ask and verify', text: 'Get a written answer and open each citation at its page.' },
 ];
 
@@ -27,22 +27,22 @@ const features = [
   { icon: FileSearch, title: 'Search by meaning', text: 'Finds passages even when the wording differs from your question.' },
   { icon: Zap, title: 'Streaming answers', text: 'Read as it writes. Stop or retry at any time.' },
   { icon: History, title: 'Follow-up memory', text: 'Each chat remembers its earlier turns.' },
-  { icon: Gauge, title: 'Visible indexing', text: 'See progress per PDF and resume interrupted jobs.' },
+  { icon: Gauge, title: 'Visible indexing', text: 'See progress per source and resume interrupted jobs.' },
   { icon: Lock, title: 'Private workspaces', text: 'Your files and chats are isolated to your account.' },
 ];
 
 const privacy = [
   { title: 'Verified accounts', text: 'Supabase Auth with email confirmation. Every API request is checked against your session.' },
   { title: 'Row-level security', text: 'Projects, chats, passages and embeddings are tied to their owner in the database.' },
-  { title: 'Private storage', text: 'Original PDFs live in a private bucket and are deleted with their index.' },
+  { title: 'Private storage', text: 'PDFs and imported snapshots live in a private bucket and are deleted with their index.' },
 ];
 
 const faqs = [
-  ['Which files can I upload?', 'Text-based PDFs up to 10 MB each. Scanned or image-only pages are not read yet.'],
-  ['Does it use the internet?', 'No. Answers come only from the PDFs in the current project. If they do not contain the answer, ProjectMind says so.'],
-  ['How do I check an answer?', 'Click a citation to read the supporting passage. Choose Open original PDF to check the page in context.'],
+  ['Which files can I upload?', 'Text PDFs up to 10 MB, or PNG, JPEG and WebP images up to 4 MB. Images go to Gemini for transcription. Hosting limits may be lower.'],
+  ['Does it use the internet?', 'You can import a public HTTPS page. Answers use saved sources, not live searches. Sign-in pages and sites that require JavaScript may not work.'],
+  ['How do I check an answer?', 'Click a citation to read the supporting passage. Open the PDF or saved snapshot for context.'],
   ['Can other people see my documents?', 'No. Each workspace belongs to one account and is protected by database policies.'],
-  ['What happens when I delete a PDF?', 'The file, its passages and its embeddings are removed and can no longer be cited.'],
+  ['What happens when I delete a source?', 'The file, its passages and its embeddings are removed and can no longer be cited.'],
 ];
 
 function Faq() {
@@ -86,13 +86,13 @@ export function Landing({ onSignIn, onRegister }: LandingProps) {
       <div className="lp-aurora" aria-hidden="true"><i /><i /><i /><i /></div>
       <div className="lp-hero-copy">
         <motion.span className="lp-eyebrow" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .4 }}>
-          PDF research assistant
+          Research assistant
         </motion.span>
         <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .5, delay: .05 }}>
-          Ask your PDFs.<br /><span>Get cited answers.</span>
+          Ask your sources.<br /><span>Get cited answers.</span>
         </motion.h1>
         <motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .5, delay: .1 }}>
-          Upload your documents, ask in plain language and check every answer against the exact page it came from.
+          Bring PDFs, images and web pages together. Ask questions and check the passages behind each answer.
         </motion.p>
         <motion.div className="lp-hero-cta" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .5, delay: .15 }}>
           <button className="pm-btn pm-btn-primary pm-btn-lg" onClick={onRegister}
@@ -121,7 +121,7 @@ export function Landing({ onSignIn, onRegister }: LandingProps) {
     </header>
 
     <section id="how" className="lp-section">
-      <SectionHead eyebrow="How it works" title="Three steps from PDF to answer" />
+      <SectionHead eyebrow="How it works" title="Three steps from source to answer" />
       <ol className="lp-steps">
         {steps.map(({ icon: Icon, title, text }, index) => (
           <motion.li key={title} {...rise} transition={{ ...rise.transition, delay: index * .06 }}>
@@ -136,7 +136,7 @@ export function Landing({ onSignIn, onRegister }: LandingProps) {
 
     <section className="lp-section" id="modes">
       <SectionHead eyebrow="Answer modes" title="One question, three ways to answer"
-        text="Choose a character before you ask, or switch modes beside the send button. All three use your project’s PDFs and cite the passages they rely on." />
+        text="Choose a character before you ask, or switch modes beside the send button. All three use your project’s sources and cite the passages they rely on." />
       <div className="lp-modes">
         {answerModes.map(({id, label, description}) => <article key={id} className={id}>
           <Mascot mode={id} size={68} mood={id === 'study' ? 'thinking' : id === 'summary' ? 'happy' : 'idle'} />
@@ -147,7 +147,7 @@ export function Landing({ onSignIn, onRegister }: LandingProps) {
 
     <section id="features" className="lp-section lp-split">
       <SectionHead eyebrow="Features" title="Built for reading less and understanding more"
-        text="ProjectMind does one job well: turning the PDFs you already have into answers you can trust." />
+        text="ProjectMind does one job well: turning your saved sources into answers you can trust." />
       <div className="lp-features">
         {features.map(({ icon: Icon, title, text }, index) => (
           <motion.div key={title} className="lp-feature" {...rise} transition={{ ...rise.transition, delay: (index % 2) * .05 }}>
@@ -176,7 +176,7 @@ export function Landing({ onSignIn, onRegister }: LandingProps) {
 
     <section className="lp-final">
       <BookOpenCheck size={28} />
-      <h2>Start with one project and one PDF.</h2>
+      <h2>Start with one project and one source.</h2>
       <p>It takes a couple of minutes to get your first cited answer.</p>
       <div className="lp-hero-cta">
         <button className="pm-btn pm-btn-primary pm-btn-lg" onClick={onRegister}>Start your first project<ArrowRight size={18} /></button>
@@ -187,7 +187,7 @@ export function Landing({ onSignIn, onRegister }: LandingProps) {
       <div className="lp-footer-grid">
         <div className="lp-footer-intro">
           <a className="lp-brand" href="#top"><Mascot size={36} />ProjectMind</a>
-          <p>Ask questions across your PDFs and trace each answer back to the source.</p>
+          <p>Ask questions across your sources and trace each answer back to the source.</p>
         </div>
         <nav aria-label="Explore ProjectMind">
           <h3>Explore</h3>

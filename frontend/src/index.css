@@ -628,3 +628,10 @@ dialog::backdrop {background:#0b0d124d}
 .lp-modes h3 {margin:14px 0 6px;font-weight:750;color:var(--ink);font-size:18px}
 .lp-modes p {color:#475569;font-size:15px;line-height:1.55}
 @media(max-width:700px){.lp-modes {grid-template-columns:1fr}.lp-modes article {padding:18px}.lp-modes h3 {margin-top:6px}}
+
+.pm-import {width:min(480px,94vw)}
+.pm-import fieldset {min-width:0}
+.pm-import-file {display:grid;justify-items:center;gap:8px;padding:24px 14px;width:100%;border:1px dashed #99bdef;background:#f6faff;border-radius:16px;color:#245da7;font-size:14px;overflow-wrap:anywhere}
+.pm-import-file:hover {background:#edf5ff}
+.pm-import-file small {color:#586981}
+.pm-import footer {flex-wrap:nowrap}

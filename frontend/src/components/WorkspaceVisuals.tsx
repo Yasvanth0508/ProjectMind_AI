@@ -103,7 +103,7 @@ export function DocumentCard({name, item, index}: {name:string; item?:LibraryIte
   return <motion.button className="card" title={name} onClick={openDocuments}
     initial={{opacity:0,y:26,scale:.96}} animate={{opacity:1,y:0,scale:1}}
     transition={{duration:.6,delay:.15+index*.06,ease:out}}>
-    <span className="ftile" style={{background:['#ff5b5b','#3b9bff','#22b07d'][index]}}>PDF</span>
+    <span className="ftile" style={{background:['#ff5b5b','#3b9bff','#22b07d'][index]}}>{name.endsWith('.web.pdf') ? 'WEB' : name.endsWith('.image.pdf') ? 'IMG' : 'PDF'}</span>
     <div className="name">{name}</div><Progress item={item} />
   </motion.button>;
 }
@@ -126,7 +126,7 @@ export function DashboardHome({name,project,mode,children}: {
     <motion.div id="subtitle" initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} transition={{delay:.1,duration:.4,ease:out}}>
       <AnimatePresence mode="wait">
         <motion.span key={mode} initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:.275}}>
-          {project ? `${count === undefined ? 'Explore your PDFs in' : `${count} PDF${count === 1 ? ' is' : 's are'} indexed in`} ${project.name}. ${mode === 'summary' ? 'What would you like to summarize?' : mode === 'study' ? 'What would you like to review?' : 'Want to pick up where you left off?'}` : 'Create your first project to start asking questions about PDFs.'}
+          {project ? `${count === undefined ? 'Explore your sources in' : `${count} source${count === 1 ? ' is' : 's are'} indexed in`} ${project.name}. ${mode === 'summary' ? 'What would you like to summarize?' : mode === 'study' ? 'What would you like to review?' : 'Want to pick up where you left off?'}` : 'Create your first project to start asking questions about PDFs.'}
         </motion.span>
       </AnimatePresence>
     </motion.div>
@@ -180,7 +180,7 @@ export function SuccessSheet({name, close, item}: { name:string; close:()=>void;
     </motion.div>
     <motion.div id="sheetContent" initial={{opacity:0,y:20}} animate={{opacity:1,y:0}} transition={{delay:reduced?0:1.2,duration:.45,ease:out}}>
       <div className="check"><Check size={21} color="#2f86ff" /></div>
-      <h2 className="stitle">PDF uploaded!</h2>
+      <h2 className="stitle">Source added!</h2>
       <p className="ssub">Open Documents to check indexing progress.</p>
       <div className="scard"><div className="r1"><FileText color="#2f86ff" /><strong className="truncate">{name}</strong></div><Progress item={item} /></div>
       <div className="sbtns"><button onClick={() => {close(); openDocuments();}}>View documents</button><button onClick={close}>Back to chat</button></div>

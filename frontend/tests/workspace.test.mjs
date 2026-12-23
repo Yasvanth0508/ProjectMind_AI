@@ -86,7 +86,12 @@ test('workspace recovery and confirmed operations', async t => {
       case 'DELETE /documents/d':
         documents = [];
         return route.fulfill({json:{deleted:'d'}});
-      case 'POST /upload': return fail('Index failed');
+      case 'POST /upload': {
+        const data = req.postDataBuffer().toString();
+        if (data.includes('failed.pdf')) return fail('Index failed');
+        const filename = data.includes('https://example.org/article') ? 'Article.web.pdf' : 'Notes.image.pdf';
+        return route.fulfill({status:202,json:{project_id:project.id,document_id:'new',filename,status:'pending'}});
+      }
       case 'POST /stream-chat': {
         const body = req.postDataJSON();
         submittedModes.push(body.mode);
@@ -177,8 +182,25 @@ test('workspace recovery and confirmed operations', async t => {
   await modal.getByText('Create Project', { exact: true }).click();
   await modal.waitFor({ state: 'hidden' });
   await page.locator('textarea').waitFor();
+  await page.locator('#upload-pdf-topbar-btn').click();
   await page.locator('input[type=file]').first().setInputFiles({ name: 'failed.pdf', mimeType: 'application/pdf', buffer: Buffer.from('test') });
+  await click('Import source');
   await page.getByText('Index failed').waitFor();
+  await click('Close import');
+  await page.locator('#inputText').evaluate(el => {
+    const data = new DataTransfer();
+    data.setData('text/plain','https://example.org/article');
+    el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+  });
+  assert.equal(await page.locator('#source-link').inputValue(),'https://example.org/article');
+  await click('Import source');
+  await page.locator('#sheet').getByText('Article.web.pdf').waitFor();
+  await click('Back to chat');
+  await click('Add a file or website');
+  await page.locator('.pm-import input[type=file]').setInputFiles({name:'Notes.png',mimeType:'image/png',buffer:Buffer.from('fixture')});
+  await click('Import source');
+  await page.locator('#sheet').getByText('Notes.image.pdf').waitFor();
+  await click('Back to chat');
   assert.equal(await page.getByText(/1 this session/).count(), 0);
   const draft = page.locator('textarea');
   await click('Summary');

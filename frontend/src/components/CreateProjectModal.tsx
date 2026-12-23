@@ -1,3 +1,4 @@
+import { sourceAccept, sourceError } from '../api/uploadApi';
 import React, { useState, useRef } from 'react';
 import { X, UploadCloud, FileText, AlertCircle, Trash2 } from 'lucide-react';
 
@@ -46,8 +47,8 @@ export function CreateProjectModal({ isOpen, onClose, onCreate }: CreateProjectM
     const fileArray: FileWithMeta[] = [];
     for (let i = 0; i < incomingFiles.length; i++) {
       const f = incomingFiles[i];
-      if (f.type !== 'application/pdf' || f.size > 10 * 1024 * 1024) {
-        setErrorMsg('Select PDFs up to 10 MB each.');
+      if (sourceError(f)) {
+        setErrorMsg(sourceError(f));
         return;
       }
       const readableSize = (f.size / (1024 * 1024)).toFixed(1) + ' MB';
@@ -157,7 +158,7 @@ export function CreateProjectModal({ isOpen, onClose, onCreate }: CreateProjectM
 
           {/* Drag & Drop File Upload Area */}
           <div className="space-y-1">
-            <label className="text-xs font-medium text-pm-text-secondary">Upload Referenced Documents (PDF)</label>
+            <label className="text-xs font-medium text-pm-text-secondary">Add PDFs or images</label>
             <div
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
@@ -182,13 +183,13 @@ export function CreateProjectModal({ isOpen, onClose, onCreate }: CreateProjectM
                 onChange={handleFileSelect}
                 multiple
                 className="hidden"
-                accept=".pdf"
+                accept={sourceAccept}
               />
               <UploadCloud className={`size-8 mb-2 ${isDragging ? 'text-pm-accent animate-bounce' : 'text-pm-text-secondary'}`} />
               <p className="text-xs font-medium text-pm-text-primary">
-                Drag and drop your PDF docs here Or <span className="text-pm-accent hover:underline font-semibold">browse files</span>
+                Drop files here or <span className="text-pm-accent hover:underline font-semibold">browse files</span>
               </p>
-              <p className="text-[10px] text-pm-text-secondary mt-1">PDFs up to 10MB each</p>
+              <p className="text-[10px] text-pm-text-secondary mt-1">PDF up to 10 MB · PNG, JPEG or WebP up to 4 MB</p>
             </div>
           </div>
 

@@ -1,17 +1,30 @@
 import { DocFile } from '../types';
 import { jsonRequest, request, records } from './client';
 
-export async function uploadProjectFile(projectId: string, file: File): Promise<DocFile> {
+export const sourceAccept = '.pdf,.png,.jpg,.jpeg,.webp';
+export function sourceError(file: File) {
+  const pdf = file.type === 'application/pdf';
+  if (!pdf && !['image/png','image/jpeg','image/webp'].includes(file.type)) return 'Choose a PDF, PNG, JPEG or WebP.';
+  const limit = pdf ? 10 : 4;
+  return file.size > limit * 1024 * 1024 ? `Choose a file up to ${limit} MB.` : '';
+}
+
+export async function uploadProjectFile(projectId: string, file: File | string): Promise<DocFile> {
   const body = new FormData();
   body.append('project_id', projectId);
-  body.append('file', file);
+  if (typeof file === 'string') body.append('url', file);
+  else {
+    const error = sourceError(file);
+    if (error) throw new Error(error);
+    body.append('file', file);
+  }
   const result = await jsonRequest('/upload', { method: 'POST', body });
   if (!result.document_id || result.project_id !== projectId || result.status !== 'pending') {
     throw new Error('Indexing was not confirmed.');
   }
   return {
-    id: result.document_id, name: file.name, type: file.type,
-    size: `${Math.ceil(file.size / 1024)} KB`, uploadedAt: new Date().toLocaleDateString(),
+    id: result.document_id, name: result.filename || (typeof file === 'string' ? 'Web snapshot' : file.name), type: 'application/pdf',
+    size: `${Math.ceil((result.byte_size ?? (typeof file === 'string' ? 0 : file.size)) / 1024)} KB`, uploadedAt: new Date().toLocaleDateString(),
   };
 }
 
