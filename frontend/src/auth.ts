@@ -2,9 +2,10 @@ import { createClient } from '@supabase/supabase-js';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-export const auth = url && key ? createClient(url, key, {
+export const workspaceClient = url && key ? createClient(url, key, {
   auth: { flowType: 'pkce', detectSessionInUrl: false, autoRefreshToken: true, persistSession: true },
-}).auth : null;
+}) : null;
+export const auth = workspaceClient?.auth ?? null;
 
 export const googleCallback = location.pathname === '/auth/callback';
 

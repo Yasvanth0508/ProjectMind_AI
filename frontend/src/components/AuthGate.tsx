@@ -19,6 +19,8 @@ const prefetchApp = () => import('../App').catch(() => undefined);
 import { auth, googleCallback, initialize, startGoogleLogin } from '../auth';
 import { errorMessage } from '../api/client';
 const App = lazy(loadApp);
+const Admin = lazy(reloadOnMissingChunk(() => import('../Admin')));
+const adminLink = /^\/admin\/?$/.test(location.pathname);
 
 // Email links (confirmation, password reset) skip the landing page.
 const arrivedFromLink = /^\/(confirm|reset-password)/.test(location.pathname) || new URLSearchParams(location.search).has('code');
@@ -32,13 +34,19 @@ export function AuthGate() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [landing, setLanding] = useState(!arrivedFromLink && !googleCallback);
+  const [landing, setLanding] = useState(!arrivedFromLink && !googleCallback && !adminLink);
   // The workspace mounts hidden and is revealed only once it has loaded (or reported an error),
   // so signing in never flashes a blank or half-loaded page.
   const [appReady, setAppReady] = useState(false);
   const [viaForm, setViaForm] = useState(false);
   const [shy, setShy] = useState(false);
   const userId = session?.user.id;
+  const isAdmin = session?.user.app_metadata?.pm_retrieval_admin === true;
+  useEffect(() => {
+    if (session === undefined || mode === 'reset') return;
+    if (isAdmin && location.pathname !== '/admin') history.replaceState(null, '', '/admin');
+    if (!isAdmin && location.pathname.startsWith('/admin')) history.replaceState(null, '', '/');
+  }, [session, mode, isAdmin]);
   useEffect(() => { setAppReady(false); }, [userId]);
 
   useEffect(() => {
@@ -143,10 +151,14 @@ export function AuthGate() {
     }
   }
 
+  if (session === undefined && adminLink) return <p className="p-6" role="status">Restoring session…</p>;
   if (session === undefined) return <LoadingScreen message="Restoring session…" />;
   const showApp = !!session && mode !== 'reset';
   if (!showApp && landing && mode !== 'reset') return <Suspense fallback={<LoadingScreen message="Loading…" />}>
     <Landing onSignIn={() => { setLanding(false); switchTo('login'); }} onRegister={() => { setLanding(false); switchTo('register'); }} />
+  </Suspense>;
+  if (showApp && isAdmin) return <Suspense fallback={<p className="p-6" role="status">Opening dashboard…</p>}>
+    <Admin key={session.user.id} onLogout={signOut} logoutError={error} />
   </Suspense>;
   if (showApp) return (
     <>

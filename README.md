@@ -208,3 +208,13 @@ Deploy from the **repository root**, not just the frontend. [Vercel configuratio
 | [Services](backend/app/services) | Extraction, indexing, retrieval, generation and persistence |
 | [Database](supabase) | PostgreSQL schema, access policies, migrations and database tests |
 | [Browser tests](frontend/tests) · [Backend tests](backend/tests) | Workspace flows and service behavior |
+
+## Retrieval console
+
+Use the standard ProjectMind sign-in. Supabase retrieval administrators go to `/admin`; regular accounts go to chat. The dashboard shares your ProjectMind session. Only questions and passages owned by the signed-in account are readable; other workspaces expose measurements, not their text. Use **Refresh** to check for new runs.
+
+- Filter by mode or outcome. Search and summary cards cover the visible page (up to 50 attempts). Timing is server-side; stages overlap. A cosine score measures similarity, not correctness.
+- Select a query and label each passage **Relevant** or **Not relevant**. Click again to clear. Precision measures the relevant share of selected passages. Mean reciprocal rank averages the inverse rank of the first relevant passage, counting none as zero. Only completely graded, nonempty results contribute.
+- Capture is best effort for new requests, not historical chats. Deleting a chat removes its runs. No query text or document content is duplicated in telemetry.
+
+For a new deployment, apply `supabase/migrations/202612230001_retrieval_runs.sql` after workspace setup. Generate a random 32-byte secret encoded as hex for the server-only `PM_METRICS_WRITER` environment variable. Insert the SHA-256 hex digest of the UTF-8 **encoded string** into `pm_internal.writer(digest)` using a trusted database connection. Using Supabase admin tools only, set `app_metadata.pm_retrieval_admin` to boolean `true` for a dedicated account. Never use editable user metadata or put the writer secret in client variables.
