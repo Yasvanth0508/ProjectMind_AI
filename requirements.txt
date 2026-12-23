@@ -4,7 +4,6 @@ python-dotenv
 google-genai==2.6.0
 supabase==2.30.0
 PyMuPDF==1.27.2.3
-langchain-text-splitters==0.3.8
 httpx
 Pillow>=11.3
 beautifulsoup4>=4.13
