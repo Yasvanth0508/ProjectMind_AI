@@ -6,6 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, UploadFile, File,
 
 from app.db.supabase_client import WorkspaceDep, Workspace, checked_id
 from app.models.upload_model import UploadResponse
+from app.services.source_service import IMAGE_TYPES, IMAGE_LIMIT, image_snapshot, website_snapshot
 from app.services.storage_service import (
     documents, get_document, reserve_document, read_original, run_index, delete_document,
 )
@@ -33,17 +34,28 @@ def enqueue(ws: Workspace, doc, tasks: BackgroundTasks):
     if not claimed:
         raise HTTPException(409, "Indexing is active or already complete. Refresh Documents.")
     tasks.add_task(run_index, ws.owner, ws.authorization, doc["id"], run)
-    return UploadResponse(project_id=doc["project_id"], document_id=doc["id"], status="pending")
+    return UploadResponse(project_id=doc["project_id"], document_id=doc["id"], status="pending",
+                          filename=doc.get("filename"), byte_size=doc.get("byte_size"))
 
 
 @router.post("/upload", status_code=202)
-def upload_pdf(ws: WorkspaceDep, tasks: BackgroundTasks, project_id: str = Form(...), file: UploadFile = File(...)):
-    if file.content_type != "application/pdf":
-        raise HTTPException(415, "Only PDF files are allowed.")
+def upload_source(ws: WorkspaceDep, tasks: BackgroundTasks, project_id: str = Form(...),
+                  file: UploadFile | None = File(None), url: str | None = Form(None)):
+    if bool(file) == bool(url):
+        raise HTTPException(422, "Choose one file or one website link.")
     ws.require_project(project_id)
-    content = file.file.read(MAX_FILE_SIZE + 1)
+    if url:
+        filename, content = website_snapshot(url.strip())
+    else:
+        filename = (file.filename or "document.pdf").replace("\\", "/").split("/")[-1][:230]
+        if file.content_type in IMAGE_TYPES:
+            filename += '.image.pdf'
+            content = image_snapshot(file.file.read(IMAGE_LIMIT + 1), file.content_type, filename)
+        elif file.content_type == "application/pdf":
+            content = file.file.read(MAX_FILE_SIZE + 1)
+        else:
+            raise HTTPException(415, "Choose a PDF, PNG, JPEG or WebP file.")
     validate_pdf(content)
-    filename = (file.filename or "document.pdf").replace("\\", "/").split("/")[-1][:240]
     doc = reserve_document(ws, checked_id(project_id), filename, content)
     return enqueue(ws, doc, tasks)
 

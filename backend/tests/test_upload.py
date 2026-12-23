@@ -1,5 +1,9 @@
 from app.services import storage_service, embedding_service
 from app.services.chunk_service import page_chunks
+from app.services import source_service as sources
+from fastapi import HTTPException
+from io import BytesIO
+from PIL import Image
 import fitz
 import unittest
 from unittest.mock import Mock, patch
@@ -29,6 +33,43 @@ class UploadTests(unittest.TestCase):
             "/upload", data={"project_id": "00000000-0000-4000-8000-000000000001"},
             files={"file": ("test.pdf", content, mime)},
         )
+
+    @patch.object(sources, 'client')
+    def test_image_snapshot(self, gemini):
+        gemini.models.generate_content.return_value = Mock(text='Research notes: 42 visits', candidates=[])
+        for kind, mime in [('JPEG', 'image/jpeg'), ('PNG', 'image/png'), ('WEBP', 'image/webp')]:
+            data = BytesIO()
+            Image.new('RGB', (60, 30), 'white').save(data, format=kind)
+            pdf = sources.image_snapshot(data.getvalue(), mime, 'Notes')
+            self.assertIn('42 visits', page_chunks(pdf)[0]['content'])
+        gemini.models.generate_content.return_value.text = 'NO_TEXT'
+        with self.assertRaises(HTTPException):
+            sources.image_snapshot(data.getvalue(), mime, 'Blank')
+        self.assertEqual(self.upload('image/png', b'not a PNG').status_code, 422)
+
+    @patch.object(sources, 'read_page')
+    def test_web_snapshot(self, read):
+        read.return_value = (b'<title>Brief</title><nav>menu</nav><article>Research notes: 42 visits in five days.'
+                             b'<script>ignored</script></article>', 'text/html', 'https://example.org/', 'example.org')
+        name, pdf = sources.website_snapshot('https://example.org/')
+        self.assertTrue(name.endswith('.web.pdf'))
+        text = ' '.join(c['content'] for c in page_chunks(pdf))
+        self.assertIn('42 visits', text)
+        self.assertNotIn('ignored', text)
+        self.assertNotIn('menu', text)
+
+    def test_import_restrictions(self):
+        for url in ['http://example.org', 'https://user@example.org/', 'https://example.org:444/']:
+            with self.assertRaises(HTTPException):
+                sources.public_target(url)
+        for ip in ['127.0.0.1', '169.254.169.254', '10.0.0.4', '::1', '64:ff9b::7f00:1']:
+            self.assertFalse(sources.is_public(sources.ip_address(ip)))
+
+    @patch.object(route, 'website_snapshot', return_value=('Study.web.pdf', b'%PDF-invalid'))
+    def test_web_upload_validates_snapshot(self, extract):
+        response = self.client.post('/upload', data={'project_id': 'p', 'url':'https://example.org/'})
+        self.assertEqual(response.status_code, 422)
+        extract.assert_called_once()
 
     def test_wrong_type(self):
         self.assertEqual(self.upload("text/plain").status_code, 415)

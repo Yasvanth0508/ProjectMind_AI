@@ -59,7 +59,7 @@ def reserve_document(ws, project_id, filename, content):
         doc = ws.db.table("pm_documents").insert(row).execute().data[0]
     except APIError as exc:
         if exc.code == "23505":
-            raise HTTPException(409, "This PDF is already in this project. Open Documents to manage it.") from exc
+            raise HTTPException(409, "This source is already in this project. Open Documents to manage it.") from exc
         raise HTTPException(503, "Could not register document.") from exc
     try:
         storage_request(ws, doc, "POST", content)

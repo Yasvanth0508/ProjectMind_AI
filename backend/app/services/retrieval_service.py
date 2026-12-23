@@ -26,7 +26,7 @@ OVERVIEW = re.compile(
 STOPWORDS = set("""a an and are as at be but by can do does for from has have how i in is it me my of on or
 please show tell that the their them there these they this to was what when where which who why will with
 you your about give list find explain""".split())
-NO_DOCUMENTS = "This project has no fully indexed PDFs yet. Upload a PDF or wait for indexing to finish in Documents, then ask again."
+NO_DOCUMENTS = "This project has no fully indexed sources yet. Add a source or wait for indexing to finish in Documents, then ask again."
 
 
 def search_text(question, history):
