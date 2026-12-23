@@ -96,9 +96,9 @@ button svg, .ichip svg, .crumb svg {flex:none}
   .steptext { font-size: 16px; font-weight: 600; background: linear-gradient(90deg, #9aa3b2 0%, #9aa3b2 35%, #2f86ff 50%, #9aa3b2 65%, #9aa3b2 100%); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; position: absolute; left: 34px; white-space: nowrap; }
   .stream { font-size: 16px; line-height: 1.65; color: #303c50; min-height: 24px; }
   .stream b { color: #0b0d12; font-weight: 750; }
-  .stream .tail { color: #3b8cff; }
   .stream .ink { color: #0b0d12; font-weight: 750; }
-  .sblob { display: inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: -2px; margin-left: 6px; background: radial-gradient(circle at 35% 30%, #fff, #9fd7ff 45%, #3d9bff); box-shadow: 0 0 12px rgba(61, 155, 255, .6); }
+  .stream[aria-busy=true] .pm-prose > :is(p,h1,h2,h3,h4,blockquote):last-child::after,
+  .stream[aria-busy=true] .pm-prose > :is(ol,ul):last-child li:last-child::after { content:""; animation:pulse-blob .9s ease-in-out infinite; display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: -2px; margin-left: 6px; background: radial-gradient(circle at 35% 30%, #fff, #9fd7ff 45%, #3d9bff); box-shadow: 0 0 12px rgba(61, 155, 255, .6); }
   .sugg { display: flex; gap: 10px; margin-top: 14px; margin-bottom: 26px; }
   .sg { font-size: 14px; font-weight: 600; color: #0b0d12; border: 1px solid #e3e6eb; border-radius: 999px; padding: 9px 15px; background: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, .04); }
   /* Success sheet */
@@ -255,7 +255,7 @@ button svg, .ichip svg, .crumb svg {flex:none}
 .pm-busy {position:absolute;top:64px;right:22px;z-index:5;background:white;padding:8px 16px;border-radius:12px;font-size:13px}
 .steptext {animation:shimmer 1.66667s linear infinite}
 @keyframes shimmer {from {background-position:100% 0}to {background-position:0 0}}
-.blob,.sblob {animation:pulse-blob .785s ease-in-out infinite}
+.blob {animation:pulse-blob .785s ease-in-out infinite}
 @keyframes pulse-blob {0%,100%{scale:.85}50%{scale:1.15}}
 #sheetContent {max-width:92%;margin:0;translate:-50% 0}
 .sbtns button {color:#fff;background:#0b0d12}

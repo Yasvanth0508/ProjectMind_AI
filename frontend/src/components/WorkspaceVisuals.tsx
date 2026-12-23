@@ -151,10 +151,38 @@ export function WritingBadge() {
   return <span className="pm-writing" aria-hidden="true"><Mascot size={22} mood="thinking" className="pm-hop" />Writing answer<span className="pm-loading-dots"><i /><i /><i /></span></span>;
 }
 
+// Complete only the in-progress line for display. Never change saved or copied text.
+function streamingPreview(content: string) {
+  const start = content.lastIndexOf('\n') + 1;
+  const prefix = content.slice(0, start);
+  const line = content.slice(start);
+  const fenced = (prefix.match(/^\s*```/gm)?.length ?? 0) % 2 === 1;
+  if (/^\s*`{1,2}$/.test(line)) return prefix;
+  if (fenced || line.trimStart().startsWith('```')) return content;
+  if (/^\s*(?:#{1,6}|[-*]|\d+\.|---?)\s*$/.test(line)) return prefix;
+
+  // Skip list prefixes and preserve literal stars in code or arithmetic.
+  const body = line.replace(/^\s*(?:[-*]|\d+\.)\s+/, '');
+  let marker = '';
+  for (const token of body.matchAll(/\\.|`|\*\*?/g)) {
+    const value = token[0];
+    if (value.startsWith('\\')) continue;
+    if (value === marker) {
+      marker = '';
+    } else if (!marker && (value === '`' || !/\s/.test(body[token.index + value.length] ?? ''))) {
+      marker = value;
+    } else if (marker === '**' && value === '*' && token.index === body.length - 1) {
+      return content + '*';
+    }
+  }
+  if (!marker) return content;
+  return content.endsWith(marker) ? content.slice(0, -marker.length) : content + marker;
+}
+
 export function StreamingText({content, streaming}: {content:string; streaming?:boolean}) {
-  return <div className="stream">{streaming ? <div className="whitespace-pre-wrap select-text">
-    {content.slice(0,-14)}<span className="tail">{content.slice(-14)}</span><i className="sblob" />
-  </div> : <MarkdownRenderer content={content} />}</div>;
+  return <div className="stream" aria-busy={!!streaming}>
+    <MarkdownRenderer content={streaming ? streamingPreview(content) : content} />
+  </div>;
 }
 
 export function CitationChip({source, index, onClick}: {source:Source; index:number; onClick:()=>void}) {

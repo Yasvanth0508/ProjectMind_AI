@@ -210,7 +210,35 @@ test('workspace recovery and confirmed operations', async t => {
   assert.equal(await draft.inputValue(), 'My question');
   assert.equal(await page.locator('[id^=msg-container-]').count(), 0);
   rejectStream = false;
+  // Hold completion until the browser proves that intermediate chunks are formatted.
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await original(...args);
+      if (!String(args[0]).endsWith('/stream-chat')) return response;
+      window.fetch = original;
+      return new Response(new ReadableStream({start(controller) {
+        window.pushMarkdown = text => controller.enqueue(new TextEncoder().encode(
+          JSON.stringify({type:'text', text}) + '\n'));
+        window.finishMarkdown = async () => {
+          controller.enqueue(new Uint8Array(await response.arrayBuffer()));
+          controller.close();
+        };
+        window.pushMarkdown('## Results\n\n- **Measured');
+      }}), {headers: response.headers});
+    };
+  });
   await draft.press('Enter');
+  const live = page.locator('.stream[aria-busy=true]');
+  await live.locator('li strong').waitFor();
+  assert.equal(await live.locator('h2').innerText(), 'Results');
+  assert.equal(await live.locator('li').innerText(), 'Measured');
+  await page.evaluate(() => window.pushMarkdown(' value*'));
+  await live.getByText('Measured value', {exact:true}).waitFor();
+  await page.evaluate(() => window.pushMarkdown('* is `42'));
+  await live.locator('code').waitFor();
+  assert.equal(await live.locator('li').innerText(), 'Measured value is 42');
+  await page.evaluate(() => window.finishMarkdown());
   await page.getByText('Source data: 42', { exact: true }).waitFor();
   assert.equal(submittedModes.at(-1), 'summary');
   secondProject = true;
